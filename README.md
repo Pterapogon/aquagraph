@@ -19,7 +19,7 @@ docker compose -p aquagraph up --build -d backend
 起動確認には、以下のコマンドで Compose のネットワーク内から疎通を確認します。HTTP ポートはホストに公開しません。
 
 ```sh
-docker run --rm --network aquagraph_default alpine:3.23 wget -qO- http://backend:8080/healthz
+docker run --rm --network aquagraph_default alpine:3.23 wget -Y off -qO- http://backend:8080/healthz
 ```
 
 成功時は `ok` が表示されます。
@@ -45,7 +45,7 @@ docker compose -p aquagraph down
 
 ```sh
 docker compose -p aquagraph up --build -d frontend
-docker run --rm --network aquagraph_default alpine:3.23 wget -qO- http://frontend:3000/healthz
+docker run --rm --network aquagraph_default alpine:3.23 wget -Y off -qO- http://frontend:3000/healthz
 ```
 
 成功時は `ok` が表示されます。疎通確認には Compose のネットワークを使います。
