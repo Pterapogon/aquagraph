@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { test } from 'node:test';
+import { createFrontendServer } from './server.ts';
+
+test('serves the health endpoint and rejects unsupported requests', async (context) => {
+  const server = createFrontendServer().listen(0, '127.0.0.1');
+  context.after(() => server.close());
+  await once(server, 'listening');
+
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const url = new URL(`http://127.0.0.1:${address.port}`);
+
+  const health = await fetch(new URL('/healthz', url));
+  assert.equal(health.status, 200);
+  assert.equal(await health.text(), 'ok\n');
+
+  const missing = await fetch(new URL('/missing', url));
+  assert.equal(missing.status, 404);
+
+  const unsupported = await fetch(new URL('/healthz', url), { method: 'POST' });
+  assert.equal(unsupported.status, 405);
+  assert.equal(unsupported.headers.get('allow'), 'GET');
+});
