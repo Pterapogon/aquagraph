@@ -1,1 +1,38 @@
 # aquagraph
+
+aquagraph は、水槽の変化を記録し、振り返り、共有するための Web サービスです。淡水・海水の水槽を対象に、機材や生体などの構成と、写真・コメントによる成長記録を残します。同じ水槽の写真を2枚並べて、立ち上げからの変化や、トラブルから改善するまでの過程を振り返れます。水槽の公開範囲は所有者が設定します。
+
+## 開発環境の構築
+
+Docker と Docker Compose v2 を使用します。
+
+### Go バックエンド
+
+リポジトリのルートで、以下のコマンドを実行します。
+
+#### 起動と確認
+
+```sh
+docker compose -p aquagraph up --build -d backend
+```
+
+起動確認には、以下のコマンドで Compose のネットワーク内から疎通を確認します。HTTP ポートはホストに公開しません。
+
+```sh
+docker run --rm --network aquagraph_default alpine:3.23 wget -qO- http://backend:8080/healthz
+```
+
+成功時は `ok` が表示されます。
+
+#### テスト
+
+```sh
+docker build --target test -t aquagraph-backend-test ./backend
+docker run --rm aquagraph-backend-test
+```
+
+#### 停止
+
+```sh
+docker compose -p aquagraph down
+```
