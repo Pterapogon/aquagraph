@@ -36,3 +36,31 @@ docker run --rm aquagraph-backend-test
 ```sh
 docker compose -p aquagraph down
 ```
+
+### TypeScript フロントエンド
+
+リポジトリのルートで実行します。Node.js 24 はコンテナに含まれます。
+
+#### 起動と確認
+
+```sh
+docker compose -p aquagraph up --build -d frontend
+docker run --rm --network aquagraph_default alpine:3.23 wget -qO- http://frontend:3000/healthz
+```
+
+成功時は `ok` が表示されます。疎通確認には Compose のネットワークを使います。
+
+#### テスト
+
+```sh
+docker build --target test -t aquagraph-frontend-test ./frontend
+docker run --rm aquagraph-frontend-test
+```
+
+#### 停止
+
+Go バックエンドも起動している場合は、以下のコマンドでフロントエンドだけを停止できます。
+
+```sh
+docker compose -p aquagraph stop frontend
+```
