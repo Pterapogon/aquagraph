@@ -88,3 +88,23 @@ docker compose -p aquagraph stop mysql
 #### テスト
 
 `sh scripts/test-mysql.sh` で、別のComposeプロジェクトにDBを作り、マイグレーションの適用・巻き戻しと、コンテナ再作成後のバージョン保持を確認できます。検証用コンテナとボリュームは終了時に削除されます。
+
+### ローカル HTTPS
+
+hosts ファイルに以下を追加します。
+
+```text
+127.0.0.1 aquagraph.jp
+```
+
+Nginx を起動します。Go と TypeScript も起動し、初回は自己署名証明書を名前付きボリュームに生成します。
+
+```sh
+docker compose -p aquagraph up --build -d nginx
+docker compose -p aquagraph cp nginx:/etc/nginx/certs/aquagraph.crt ./aquagraph.crt
+curl --noproxy aquagraph.jp --cacert ./aquagraph.crt https://aquagraph.jp/healthz
+```
+
+成功時は `ok` が表示されます。ブラウザで確認する場合は、書き出した証明書を開発マシンで信頼してから `https://aquagraph.jp/healthz` を開きます。秘密鍵はDockerボリューム内に保存されます。
+
+停止は `docker compose -p aquagraph stop nginx`、Dockerでの検証は `sh scripts/test-https.sh` です。
