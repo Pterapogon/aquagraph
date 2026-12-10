@@ -42,5 +42,17 @@ services:
       - migrate
     command: [up]
 
+  nginx:
+    build:
+      context: ./nginx
+    depends_on:
+      - backend
+      - frontend
+    ports:
+      - "127.0.0.1:${AQUAGRAPH_HTTPS_PORT:-443}:443"
+    volumes:
+      - https-certs:/etc/nginx/certs
+
 volumes:
   mysql-data:
+  https-certs:
