@@ -3,3 +3,7 @@ services:
     build:
       context: ./backend
       target: runtime
+  frontend:
+    build:
+      context: ./frontend
+      target: runtime
