@@ -64,3 +64,27 @@ Go バックエンドも起動している場合は、以下のコマンドで�
 ```sh
 docker compose -p aquagraph stop frontend
 ```
+
+### MySQL とマイグレーション
+
+`.env.example` を `.env` にコピーし、`MYSQL_PASSWORD` と `MYSQL_ROOT_PASSWORD` にそれぞれ異なるランダムな英数字を設定します。`.env` はGit管理外です。
+
+```sh
+cp .env.example .env
+# .env の空欄のパスワードを設定してから起動する
+docker compose -p aquagraph up -d --wait mysql
+docker compose -p aquagraph run --rm migrate up
+docker compose -p aquagraph run --rm migrate version
+```
+
+初期状態ではバージョン `1` を表示します。最初のマイグレーションは実行確認用で、アプリケーションのテーブルは後続の機能PRで追加します。マイグレーションファイルは `migrations/` に連番の `.up.sql` と `.down.sql` の組で追加します。MySQLには、同じComposeネットワーク内からサービス名 `mysql` で接続します。
+
+停止してもDBの名前付きボリュームは残ります。
+
+```sh
+docker compose -p aquagraph stop mysql
+```
+
+#### テスト
+
+`sh scripts/test-mysql.sh` で、別のComposeプロジェクトにDBを作り、マイグレーションの適用・巻き戻しと、コンテナ再作成後のバージョン保持を確認できます。検証用コンテナとボリュームは終了時に削除されます。
