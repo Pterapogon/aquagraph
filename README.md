@@ -108,3 +108,7 @@ curl --noproxy aquagraph.jp --cacert ./aquagraph.crt https://aquagraph.jp/health
 成功時は `ok` が表示されます。ブラウザで確認する場合は、書き出した証明書を開発マシンで信頼してから `https://aquagraph.jp/healthz` を開きます。秘密鍵はDockerボリューム内に保存されます。
 
 停止は `docker compose -p aquagraph stop nginx`、Dockerでの検証は `sh scripts/test-https.sh` です。
+
+### CI
+
+GitHub Actionsの「Docker tests」が、PRの更新時と `main` への反映時に実行されます。Compose設定、Go・TypeScriptのテスト、MySQLのマイグレーションと永続化、ローカルHTTPSを確認します。各テストのローカル実行手順は上記のとおりです。
