@@ -1,14 +1,22 @@
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+
+const registrationPage = readFileSync(new URL('./register.html', import.meta.url));
 
 export function createFrontendServer() {
   return createServer((request, response) => {
-    if (request.url !== '/healthz') {
+    if (request.url !== '/healthz' && request.url !== '/register') {
       response.writeHead(404).end();
       return;
     }
 
     if (request.method !== 'GET') {
       response.writeHead(405, { Allow: 'GET' }).end();
+      return;
+    }
+
+    if (request.url === '/register') {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(registrationPage);
       return;
     }
 

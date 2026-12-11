@@ -1,6 +1,9 @@
 FROM golang:1.26-alpine AS source
 WORKDIR /src
-COPY go.mod main.go main_test.go ./
+COPY go.mod go.sum ./
+RUN go mod download
+COPY *.go ./
+COPY account/ ./account/
 
 FROM source AS test
 CMD ["go", "test", "./..."]

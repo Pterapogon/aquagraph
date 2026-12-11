@@ -1,15 +1,37 @@
 package main
 
 import (
+	"database/sql"
 	"io"
 	"log"
 	"net/http"
+	"os"
 	"time"
+
+	"github.com/Pterapogon/aquagraph/backend/account"
+	"github.com/go-sql-driver/mysql"
 )
 
 func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health)
+	config := mysql.NewConfig()
+	config.Net = "tcp"
+	config.Addr = "mysql:3306"
+	config.DBName = os.Getenv("MYSQL_DATABASE")
+	config.User = os.Getenv("MYSQL_USER")
+	config.Passwd = os.Getenv("MYSQL_PASSWORD")
+	config.Timeout = 3 * time.Second
+	config.ReadTimeout = 3 * time.Second
+	config.WriteTimeout = 3 * time.Second
+	connector, err := mysql.NewConnector(config)
+	if err != nil {
+		log.Fatal("invalid database configuration")
+	}
+	db := sql.OpenDB(connector)
+	defer db.Close()
+	registration := account.Registration{Accounts: accountStore{db: db}, HashPassword: hashPassword}
+	mux.Handle("POST /api/accounts", http.NewCrossOriginProtection().Handler(registrationHandler(registration)))
 
 	server := &http.Server{
 		Addr:              ":8080",

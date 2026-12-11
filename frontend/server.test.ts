@@ -16,6 +16,10 @@ test('serves the health endpoint and rejects unsupported requests', async (conte
   assert.equal(health.status, 200);
   assert.equal(await health.text(), 'ok\n');
 
+  const register = await fetch(new URL('/register', url));
+  assert.equal(register.status, 200);
+  assert.match(await register.text(), /action="\/api\/accounts"/);
+
   const missing = await fetch(new URL('/missing', url));
   assert.equal(missing.status, 404);
 
