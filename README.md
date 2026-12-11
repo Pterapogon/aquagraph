@@ -77,7 +77,7 @@ docker compose -p aquagraph run --rm migrate up
 docker compose -p aquagraph run --rm migrate version
 ```
 
-初期状態ではバージョン `1` を表示します。最初のマイグレーションは実行確認用で、アプリケーションのテーブルは後続の機能PRで追加します。マイグレーションファイルは `migrations/` に連番の `.up.sql` と `.down.sql` の組で追加します。MySQLには、同じComposeネットワーク内からサービス名 `mysql` で接続します。
+利用者登録のマイグレーション適用後はバージョン `2` を表示します。マイグレーションファイルは `migrations/` に連番の `.up.sql` と `.down.sql` の組で追加します。MySQLには、同じComposeネットワーク内からサービス名 `mysql` で接続します。
 
 停止してもDBの名前付きボリュームは残ります。
 
@@ -112,3 +112,9 @@ curl --noproxy aquagraph.jp --cacert ./aquagraph.crt https://aquagraph.jp/health
 ### CI
 
 GitHub Actionsの「Docker tests」が、PRの更新時と `main` への反映時に実行されます。Compose設定、Go・TypeScriptのテスト、MySQLのマイグレーションと永続化、ローカルHTTPSを確認します。各テストのローカル実行手順は上記のとおりです。
+
+### 利用者登録
+
+MySQLを起動し、マイグレーションを適用してからNginxを起動します。`https://aquagraph.jp/register` から、メールアドレスと12文字以上のパスワードで利用者を登録できます。メールアドレスは前後の空白と大文字・小文字の差をそろえ、同じアドレスでの重複登録を拒否します。MySQLに保存するパスワード情報は、ランダムなソルトを含むハッシュのみです。
+
+`sh scripts/test-mysql.sh` では、登録APIからMySQLに保存されることと重複登録の拒否も検証します。
