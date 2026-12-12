@@ -44,7 +44,7 @@ compose run --build --rm -T --no-deps frontend node -e '
 stored=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE" --execute="SELECT email, password_hash FROM accounts"')
 printf '%s\n' "$stored" | grep -Eq '^alice@example[.]com[[:space:]]pbkdf2-sha256\$600000\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$'
 
-digest=$(compose run --rm -T --no-deps frontend node -e '
+digest=$(compose run --rm -T --no-deps frontend node --input-type=module -e '
   import { createHash } from "node:crypto";
   const login = (password) => fetch("http://backend:8080/api/sessions", {
     method: "POST",
