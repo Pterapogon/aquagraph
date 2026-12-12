@@ -31,7 +31,10 @@ func main() {
 	db := sql.OpenDB(connector)
 	defer db.Close()
 	registration := account.Registration{Accounts: accountStore{db: db}, HashPassword: hashPassword}
-	mux.Handle("POST /api/accounts", http.NewCrossOriginProtection().Handler(registrationHandler(registration)))
+	protection := http.NewCrossOriginProtection()
+	mux.Handle("POST /api/accounts", protection.Handler(registrationHandler(registration)))
+	login := account.Login{Accounts: accountStore{db: db}, VerifyPassword: verifyPassword}
+	mux.Handle("POST /api/sessions", protection.Handler(loginHandler(login)))
 
 	server := &http.Server{
 		Addr:              ":8080",
