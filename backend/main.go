@@ -17,6 +17,7 @@ func main() {
 	mux.HandleFunc("GET /healthz", health)
 	config := mysql.NewConfig()
 	config.Net = "tcp"
+	config.ClientFoundRows = true // An unchanged display name still matches an authenticated account.
 	config.Addr = "mysql:3306"
 	config.DBName = os.Getenv("MYSQL_DATABASE")
 	config.User = os.Getenv("MYSQL_USER")
@@ -37,6 +38,9 @@ func main() {
 	mux.Handle("POST /api/sessions", protection.Handler(loginHandler(login)))
 	logout := account.Logout{Sessions: accountStore{db: db}}
 	mux.Handle("DELETE /api/sessions/current", protection.Handler(logoutHandler(logout)))
+	profile := profileHandler(account.Profile{Accounts: accountStore{db: db}})
+	mux.Handle("GET /api/profile/display-name", profile)
+	mux.Handle("PUT /api/profile/display-name", protection.Handler(profile))
 
 	server := &http.Server{
 		Addr:              ":8080",

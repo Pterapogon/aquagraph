@@ -1,6 +1,6 @@
 FROM node:24-alpine AS runtime
 WORKDIR /app
-COPY --chmod=0444 server.ts register.html login.html ./
+COPY --chmod=0444 server.ts register.html login.html profile.html ./
 USER node
 CMD ["node", "server.ts"]
 

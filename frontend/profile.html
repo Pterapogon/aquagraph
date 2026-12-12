@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>表示名の編集 · aquagraph</title>
+<style>
+  body { font: 1rem/1.5 system-ui, sans-serif; margin: 3rem auto; padding: 0 1rem; max-width: 28rem; }
+  label { display: grid; gap: 0.5rem; }
+  input, button { font: inherit; padding: 0.5rem; }
+  button { margin-top: 1rem; }
+</style>
+<main>
+  <h1>表示名の編集</h1>
+  <form hidden>
+    <label>表示名（50文字以内）<input name="displayName" autocomplete="nickname" required></label>
+    <button type="submit">保存する</button>
+  </form>
+  <p role="status">読み込み中です。</p>
+  <a href="/login">ログイン画面へ</a>
+</main>
+<script>
+  const endpoint = '/api/profile/display-name';
+  const form = document.querySelector('form');
+  const nameInput = form.elements.displayName;
+  const button = form.querySelector('button');
+  const feedback = document.querySelector('[role=status]');
+
+  async function loadProfile() {
+    try {
+      const response = await fetch(endpoint);
+      if (response.status === 401) {
+        form.hidden = true;
+        feedback.textContent = '表示名を編集するにはログインしてください。';
+        return;
+      }
+      if (!response.ok) throw new Error('profile unavailable');
+      nameInput.value = (await response.json()).displayName;
+      form.hidden = false;
+      feedback.textContent = '';
+    } catch {
+      feedback.textContent = '表示名を読み込めませんでした。';
+    }
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    button.disabled = true;
+    const displayName = nameInput.value.trim();
+    try {
+      const response = await fetch(endpoint, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName }),
+      });
+      if (response.status === 401) {
+        form.hidden = true;
+        feedback.textContent = '表示名を編集するにはログインしてください。';
+      } else if (response.status === 400) {
+        feedback.textContent = '表示名は1〜50文字で入力してください。';
+      } else if (response.status === 204) {
+        nameInput.value = displayName;
+        feedback.textContent = '表示名を保存しました。';
+      } else {
+        throw new Error('save unavailable');
+      }
+    } catch {
+      feedback.textContent = '表示名を保存できませんでした。';
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  loadProfile();
+</script>

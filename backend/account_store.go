@@ -83,3 +83,32 @@ func (s accountStore) DeleteSession(ctx context.Context, digest [32]byte) error 
 	_, err := s.db.ExecContext(ctx, "DELETE FROM account_sessions WHERE token_digest = ?", digest[:])
 	return err
 }
+
+func (s accountStore) DisplayName(ctx context.Context, digest [32]byte) (string, error) {
+	var name string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT accounts.display_name
+		FROM accounts JOIN account_sessions ON accounts.id = account_sessions.account_id
+		WHERE account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
+	`, digest[:]).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", account.ErrSession
+	}
+	return name, err
+}
+
+func (s accountStore) UpdateDisplayName(ctx context.Context, digest [32]byte, name string) error {
+	result, err := s.db.ExecContext(ctx, `
+		UPDATE accounts JOIN account_sessions ON accounts.id = account_sessions.account_id
+		SET accounts.display_name = ?
+		WHERE account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
+	`, name, digest[:])
+	if err != nil {
+		return err
+	}
+	matched, err := result.RowsAffected()
+	if err == nil && matched == 0 {
+		return account.ErrSession
+	}
+	return err
+}

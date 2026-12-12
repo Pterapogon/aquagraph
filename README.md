@@ -77,7 +77,7 @@ docker compose -p aquagraph run --rm migrate up
 docker compose -p aquagraph run --rm migrate version
 ```
 
-マイグレーション適用後はバージョン `3` を表示します。マイグレーションファイルは `migrations/` に連番の `.up.sql` と `.down.sql` の組で追加します。MySQLには、同じComposeネットワーク内からサービス名 `mysql` で接続します。
+マイグレーション適用後はバージョン `4` を表示します。マイグレーションファイルは `migrations/` に連番の `.up.sql` と `.down.sql` の組で追加します。MySQLには、同じComposeネットワーク内からサービス名 `mysql` で接続します。
 
 停止してもDBの名前付きボリュームは残ります。
 
@@ -128,3 +128,7 @@ MySQLを起動し、マイグレーションを適用してからNginxを起動�
 ### ログアウト
 
 ログイン画面の「ログアウトする」で、現在のセッションをMySQLから削除し、ブラウザのCookieを失効させます。別のブラウザで発行したセッションは引き続き使えます。`sh scripts/test-mysql.sh` で、現在のセッションだけが削除されることと、ログアウトを繰り返しても成功することを確認できます。
+
+### 表示名の編集
+
+ログイン後、`https://aquagraph.jp/profile` で表示名を編集できます。既存アカウントに表示名がない場合は空欄です。保存時は前後の空白を除き、1〜50文字を受け付けます。表示名はMySQLに保存されます。
