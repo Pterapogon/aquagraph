@@ -61,3 +61,24 @@ digest=$(compose run --rm -T --no-deps frontend node --input-type=module -e '
 ')
 stored_digest=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE" --execute="SELECT LOWER(HEX(token_digest)) FROM account_sessions WHERE expires_at > UTC_TIMESTAMP()"')
 test "$stored_digest" = "$digest"
+
+compose run --rm -T --no-deps frontend node --input-type=module -e '
+  const login = await fetch("http://backend:8080/api/sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "alice@example.com", password: "test-only-password" }),
+  });
+  const cookie = login.headers.get("set-cookie")?.split(";")[0];
+  if (login.status !== 204 || !cookie) throw Error("expected a second session");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const logout = await fetch("http://backend:8080/api/sessions/current", {
+      method: "DELETE",
+      headers: { Cookie: cookie },
+    });
+    if (logout.status !== 204 || !logout.headers.get("set-cookie")?.includes("Max-Age=0")) {
+      throw Error("expected session cookie expiration");
+    }
+  }
+'
+remaining_digest=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE" --execute="SELECT LOWER(HEX(token_digest)) FROM account_sessions"')
+test "$remaining_digest" = "$digest"

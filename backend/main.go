@@ -35,6 +35,8 @@ func main() {
 	mux.Handle("POST /api/accounts", protection.Handler(registrationHandler(registration)))
 	login := account.Login{Accounts: accountStore{db: db}, VerifyPassword: verifyPassword}
 	mux.Handle("POST /api/sessions", protection.Handler(loginHandler(login)))
+	logout := account.Logout{Sessions: accountStore{db: db}}
+	mux.Handle("DELETE /api/sessions/current", protection.Handler(logoutHandler(logout)))
 
 	server := &http.Server{
 		Addr:              ":8080",
