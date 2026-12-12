@@ -78,3 +78,8 @@ func verifyPassword(password, encoded string) bool {
 	got, err := pbkdf2.Key(sha256.New, password, salt, passwordIterations, len(want))
 	return err == nil && subtle.ConstantTimeCompare(got, want) == 1
 }
+
+func (s accountStore) DeleteSession(ctx context.Context, digest [32]byte) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM account_sessions WHERE token_digest = ?", digest[:])
+	return err
+}
