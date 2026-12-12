@@ -15,14 +15,14 @@ type Logout struct {
 }
 
 func (l Logout) Revoke(ctx context.Context, token string) error {
-	digest, ok := sessionDigest(token)
+	digest, ok := SessionDigest(token)
 	if !ok {
 		return nil
 	}
 	return l.Sessions.DeleteSession(ctx, digest)
 }
 
-func sessionDigest(token string) ([32]byte, bool) {
+func SessionDigest(token string) ([32]byte, bool) {
 	if len(token) != base64.RawURLEncoding.EncodedLen(32) {
 		return [32]byte{}, false
 	}

@@ -77,7 +77,7 @@ docker compose -p aquagraph run --rm migrate up
 docker compose -p aquagraph run --rm migrate version
 ```
 
-マイグレーション適用後はバージョン `4` を表示します。マイグレーションファイルは `migrations/` に連番の `.up.sql` と `.down.sql` の組で追加します。MySQLには、同じComposeネットワーク内からサービス名 `mysql` で接続します。
+マイグレーション適用後はバージョン `5` を表示します。マイグレーションファイルは `migrations/` に連番の `.up.sql` と `.down.sql` の組で追加します。MySQLには、同じComposeネットワーク内からサービス名 `mysql` で接続します。
 
 停止してもDBの名前付きボリュームは残ります。
 
@@ -132,3 +132,9 @@ MySQLを起動し、マイグレーションを適用してからNginxを起動�
 ### 表示名の編集
 
 ログイン後、`https://aquagraph.jp/profile` で表示名を編集できます。既存アカウントに表示名がない場合は空欄です。保存時は前後の空白を除き、1〜50文字を受け付けます。表示名はMySQLに保存されます。
+
+### 水槽の登録
+
+マイグレーションを適用してログインし、`https://aquagraph.jp/tanks/new` から水槽を登録します。水槽名、淡水・海水の区分、立ち上げ日は必須です。説明とサイズは任意で、サイズを記録する場合は幅・奥行き・高さを cm（小数第2位まで）で入力します。水槽はログイン中の利用者に紐づき、非公開としてMySQLに保存されます。
+
+`sh scripts/test-mysql.sh` で、登録データの保存と未ログイン時の拒否を確認できます。

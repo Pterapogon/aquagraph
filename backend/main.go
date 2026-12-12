@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Pterapogon/aquagraph/backend/account"
+	"github.com/Pterapogon/aquagraph/backend/tank"
 	"github.com/go-sql-driver/mysql"
 )
 
@@ -41,6 +42,8 @@ func main() {
 	profile := profileHandler(account.Profile{Accounts: accountStore{db: db}})
 	mux.Handle("GET /api/profile/display-name", profile)
 	mux.Handle("PUT /api/profile/display-name", protection.Handler(profile))
+	tankRegistration := tank.Registration{Tanks: tankStore{db: db}}
+	mux.Handle("POST /api/tanks", protection.Handler(tankRegistrationHandler(tankRegistration)))
 
 	server := &http.Server{
 		Addr:              ":8080",
