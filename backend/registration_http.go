@@ -36,18 +36,23 @@ type credentials struct {
 }
 
 func readCredentials(w http.ResponseWriter, r *http.Request) (credentials, bool) {
+	var input credentials
+	ok := readJSON(w, r, &input)
+	return input, ok
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, input any) bool {
 	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if mediaType != "application/json" {
 		http.Error(w, "expected application/json", http.StatusUnsupportedMediaType)
-		return credentials{}, false
+		return false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
-	var input credentials
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&input); err != nil || decoder.Decode(new(json.RawMessage)) != io.EOF {
+	if err := decoder.Decode(input); err != nil || decoder.Decode(new(json.RawMessage)) != io.EOF {
 		http.Error(w, "invalid request", http.StatusBadRequest)
-		return credentials{}, false
+		return false
 	}
-	return input, true
+	return true
 }

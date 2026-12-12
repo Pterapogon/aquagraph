@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 const pages = new Map([
   ['/register', readFileSync(new URL('./register.html', import.meta.url))],
   ['/login', readFileSync(new URL('./login.html', import.meta.url))],
+  ['/profile', readFileSync(new URL('./profile.html', import.meta.url))],
 ]);
 
 export function createFrontendServer() {

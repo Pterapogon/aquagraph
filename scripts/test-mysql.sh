@@ -18,17 +18,17 @@ trap cleanup EXIT
 compose up -d --wait mysql
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '3'
+printf '%s\n' "$version" | grep -qx '4'
 
 compose rm -sf mysql
 compose up -d --wait mysql
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '3'
+printf '%s\n' "$version" | grep -qx '4'
 
 compose run --rm -T migrate down 1
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '3'
+printf '%s\n' "$version" | grep -qx '4'
 
 compose up --build -d backend
 compose run --build --rm -T --no-deps frontend node -e '
@@ -70,6 +70,23 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   });
   const cookie = login.headers.get("set-cookie")?.split(";")[0];
   if (login.status !== 204 || !cookie) throw Error("expected a second session");
+  const profile = (headers = {}, options = {}) => fetch("http://backend:8080/api/profile/display-name", { ...options, headers });
+  if ((await profile()).status !== 401) throw Error("anonymous profile read should fail");
+  const update = (displayName, headers = {}) => profile({ "Content-Type": "application/json", ...headers }, {
+    method: "PUT",
+    body: JSON.stringify({ displayName }),
+  });
+  if ((await update("Anonymous")).status !== 401) throw Error("anonymous update should fail");
+  const initial = await profile({ Cookie: cookie });
+  if (initial.status !== 200 || (await initial.json()).displayName !== "") throw Error("expected an empty initial display name");
+  if ((await update(" ", { Cookie: cookie })).status !== 400) throw Error("blank display name should fail");
+  if ((await update("Aquarium", { Cookie: cookie, Origin: "https://example.org" })).status !== 403) throw Error("cross-origin update should fail");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if ((await update("  アクア  ", { Cookie: cookie })).status !== 204) throw Error("expected an idempotent update");
+  }
+  const saved = await profile({ Cookie: cookie });
+  if (saved.status !== 200 || (await saved.json()).displayName !== "アクア") throw Error("expected the normalized display name");
+
   for (let attempt = 0; attempt < 2; attempt++) {
     const logout = await fetch("http://backend:8080/api/sessions/current", {
       method: "DELETE",
@@ -79,6 +96,8 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
       throw Error("expected session cookie expiration");
     }
   }
+  if ((await update("Revoked", { Cookie: cookie })).status !== 401) throw Error("revoked session update should fail");
+  if ((await profile({ Cookie: cookie })).status !== 401) throw Error("revoked session read should fail");
 '
 remaining_digest=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE" --execute="SELECT LOWER(HEX(token_digest)) FROM account_sessions"')
 test "$remaining_digest" = "$digest"

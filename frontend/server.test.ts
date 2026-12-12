@@ -27,6 +27,10 @@ test('serves the health endpoint and rejects unsupported requests', async (conte
   assert.ok(loginPage.includes('id="logout"'));
   assert.ok(loginPage.includes('/api/sessions/current'));
 
+  const profile = await fetch(new URL('/profile', url));
+  assert.equal(profile.status, 200);
+  assert.ok((await profile.text()).includes('name="displayName"'));
+
   const missing = await fetch(new URL('/missing', url));
   assert.equal(missing.status, 404);
 
