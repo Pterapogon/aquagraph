@@ -1,11 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
-const registrationPage = readFileSync(new URL('./register.html', import.meta.url));
+const pages = new Map([
+  ['/register', readFileSync(new URL('./register.html', import.meta.url))],
+  ['/login', readFileSync(new URL('./login.html', import.meta.url))],
+]);
 
 export function createFrontendServer() {
   return createServer((request, response) => {
-    if (request.url !== '/healthz' && request.url !== '/register') {
+    const page = pages.get(request.url ?? '');
+    if (request.url !== '/healthz' && !page) {
       response.writeHead(404).end();
       return;
     }
@@ -15,8 +19,8 @@ export function createFrontendServer() {
       return;
     }
 
-    if (request.url === '/register') {
-      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(registrationPage);
+    if (page) {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page);
       return;
     }
 

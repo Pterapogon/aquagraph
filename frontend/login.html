@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ログイン · aquagraph</title>
+<style>
+  body { font: 1rem/1.5 system-ui, sans-serif; margin: 3rem auto; padding: 0 1rem; max-width: 28rem; }
+  form, label { display: grid; gap: 0.5rem; }
+  form { gap: 1rem; }
+  input, button { font: inherit; padding: 0.5rem; }
+</style>
+<main>
+  <h1>ログイン</h1>
+  <form method="post" action="/api/sessions">
+    <label>メールアドレス<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+    <label>パスワード <input name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
+    <button type="submit">ログインする</button>
+  </form>
+  <p role="status"></p>
+</main>
+<script>
+  const form = document.querySelector('form');
+  const status = document.querySelector('[role=status]');
+  const button = form.querySelector('button');
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    button.disabled = true;
+    status.textContent = '';
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(new FormData(form))),
+      });
+      if (response.status === 204) {
+        form.reset();
+        form.remove();
+        status.textContent = 'ログインしました。';
+        return;
+      }
+      status.textContent = {
+        400: 'メールアドレスとパスワードを確認してください。',
+        401: 'メールアドレスまたはパスワードが正しくありません。',
+      }[response.status] ?? 'ログインできませんでした。時間をおいて再試行してください。';
+    } catch {
+      status.textContent = '通信できませんでした。時間をおいて再試行してください。';
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>

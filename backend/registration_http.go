@@ -12,20 +12,8 @@ import (
 
 func registrationHandler(registration account.Registration) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if mediaType != "application/json" {
-			http.Error(w, "expected application/json", http.StatusUnsupportedMediaType)
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, 8192)
-		var input struct {
-			Email    string `json:"email"`
-			Password string `json:"password"`
-		}
-		decoder := json.NewDecoder(r.Body)
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&input); err != nil || decoder.Decode(new(json.RawMessage)) != io.EOF {
-			http.Error(w, "invalid request", http.StatusBadRequest)
+		input, ok := readCredentials(w, r)
+		if !ok {
 			return
 		}
 		err := registration.Register(r.Context(), input.Email, input.Password)
@@ -40,4 +28,26 @@ func registrationHandler(registration account.Registration) http.HandlerFunc {
 			http.Error(w, "registration unavailable", http.StatusServiceUnavailable)
 		}
 	}
+}
+
+type credentials struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+func readCredentials(w http.ResponseWriter, r *http.Request) (credentials, bool) {
+	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mediaType != "application/json" {
+		http.Error(w, "expected application/json", http.StatusUnsupportedMediaType)
+		return credentials{}, false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	var input credentials
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil || decoder.Decode(new(json.RawMessage)) != io.EOF {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return credentials{}, false
+	}
+	return input, true
 }
