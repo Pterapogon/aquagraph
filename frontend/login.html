@@ -7,6 +7,7 @@
   body { font: 1rem/1.5 system-ui, sans-serif; margin: 3rem auto; padding: 0 1rem; max-width: 28rem; }
   form, label { display: grid; gap: 0.5rem; }
   form { gap: 1rem; }
+  form[hidden] { display: none; }
   input, button { font: inherit; padding: 0.5rem; }
 </style>
 <main>
@@ -17,6 +18,7 @@
     <button type="submit">ログインする</button>
   </form>
   <p role="status"></p>
+  <button type="button" id="logout">ログアウトする</button>
 </main>
 <script>
   const form = document.querySelector('form');
@@ -34,7 +36,7 @@
       });
       if (response.status === 204) {
         form.reset();
-        form.remove();
+        form.hidden = true;
         status.textContent = 'ログインしました。';
         return;
       }
@@ -46,6 +48,21 @@
       status.textContent = '通信できませんでした。時間をおいて再試行してください。';
     } finally {
       button.disabled = false;
+    }
+  });
+  const logoutButton = document.querySelector('#logout');
+  logoutButton.addEventListener('click', async () => {
+    logoutButton.disabled = true;
+    try {
+      const response = await fetch('/api/sessions/current', { method: 'DELETE' });
+      if (response.status !== 204) throw new Error('logout unavailable');
+      form.reset();
+      form.hidden = false;
+      status.textContent = 'ログアウトしました。';
+    } catch {
+      status.textContent = 'ログアウトできませんでした。時間をおいて再試行してください。';
+    } finally {
+      logoutButton.disabled = false;
     }
   });
 </script>

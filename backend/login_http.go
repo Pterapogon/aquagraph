@@ -24,11 +24,19 @@ func loginHandler(login account.Login) http.HandlerFunc {
 			http.Error(w, "login unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		http.SetCookie(w, &http.Cookie{
-			Name: "__Host-aquagraph_session", Value: session.Token, Path: "/",
-			Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode,
-			Expires: session.ExpiresAt, MaxAge: int(account.SessionLifetime / time.Second),
-		})
+		cookie := newSessionCookie(session.Token)
+		cookie.Expires = session.ExpiresAt
+		cookie.MaxAge = int(account.SessionLifetime / time.Second)
+		http.SetCookie(w, cookie)
 		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+const sessionCookieName = "__Host-aquagraph_session"
+
+func newSessionCookie(value string) *http.Cookie {
+	return &http.Cookie{
+		Name: sessionCookieName, Value: value, Path: "/",
+		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	}
 }
