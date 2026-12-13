@@ -44,3 +44,29 @@ func tankRegistrationHandler(registration tank.Registration) http.HandlerFunc {
 		}
 	}
 }
+
+func ownTankListHandler(reader tank.OwnListReader) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		cookie, err := r.Cookie(sessionCookieName)
+		if err != nil {
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+			return
+		}
+		digest, ok := account.SessionDigest(cookie.Value)
+		if !ok {
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+			return
+		}
+		tanks, err := reader.ListOwned(r.Context(), digest)
+		switch {
+		case errors.Is(err, account.ErrSession):
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+		case err != nil:
+			http.Error(w, "tank list unavailable", http.StatusServiceUnavailable)
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(tanks)
+		}
+	}
+}

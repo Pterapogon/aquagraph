@@ -34,3 +34,38 @@ func (s tankStore) CreatePrivate(ctx context.Context, digest [32]byte, draft tan
 	}
 	return result.LastInsertId()
 }
+
+func (s tankStore) ListOwned(ctx context.Context, digest [32]byte) ([]tank.Summary, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT tanks.id, COALESCE(tanks.name, ''), COALESCE(tanks.water_type, ''), COALESCE(tanks.visibility, '')
+		FROM account_sessions LEFT JOIN tanks ON tanks.owner_id = account_sessions.account_id
+		WHERE account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
+		ORDER BY tanks.id DESC
+	`, digest[:])
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	tanks := make([]tank.Summary, 0)
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		return nil, account.ErrSession
+	}
+	for {
+		var id sql.NullInt64
+		var entry tank.Summary
+		if err := rows.Scan(&id, &entry.Name, &entry.WaterType, &entry.Visibility); err != nil {
+			return nil, err
+		}
+		if id.Valid {
+			entry.ID = id.Int64
+			tanks = append(tanks, entry)
+		}
+		if !rows.Next() {
+			return tanks, rows.Err()
+		}
+	}
+}
