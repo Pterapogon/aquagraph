@@ -7,11 +7,12 @@
   body { font: 1rem/1.5 system-ui, sans-serif; margin: 3rem auto; padding: 0 1rem; max-width: 32rem; }
   form, fieldset, label { display: grid; gap: 0.5rem; }
   form { gap: 1rem; }
+  form[hidden] { display: none; }
   input, select, textarea, button { font: inherit; padding: 0.5rem; min-width: 0; }
 </style>
 <main>
   <h1>水槽の登録</h1>
-  <form>
+  <form hidden>
     <label>水槽名<input name="name" maxlength="100" required></label>
     <label>区分
       <select name="waterType" required>
@@ -28,17 +29,60 @@
       <label>奥行き<input name="depthCm" type="number" min="0.01" max="99999.99" step="0.01"></label>
       <label>高さ<input name="heightCm" type="number" min="0.01" max="99999.99" step="0.01"></label>
     </fieldset>
-    <p>登録した水槽は非公開です。</p>
+    <p id="private-notice">登録した水槽は非公開です。</p>
     <button type="submit">登録する</button>
   </form>
   <p role="status"></p>
-  <a href="/tanks">自分の水槽を見る</a>
+  <a href="/tanks" id="back-link">自分の水槽を見る</a>
   <a href="/login">ログイン画面へ</a>
 </main>
 <script>
   const form = document.querySelector('form');
   const feedback = document.querySelector('[role=status]');
   const button = form.querySelector('button');
+  const editing = location.pathname.endsWith('/edit');
+  const detailPath = editing ? location.pathname.slice(0, -5) : '';
+  const endpoint = editing ? '/api' + detailPath : '/api/tanks';
+
+  async function loadForm() {
+    if (!editing) {
+      form.hidden = false;
+      return;
+    }
+    document.title = '水槽の編集 · aquagraph';
+    document.querySelector('h1').textContent = '水槽の編集';
+    document.querySelector('#private-notice').hidden = true;
+    button.textContent = '保存する';
+    const backLink = document.querySelector('#back-link');
+    backLink.href = detailPath;
+    backLink.textContent = '水槽の詳細へ戻る';
+    feedback.textContent = '読み込み中です。';
+    try {
+      const response = await fetch(endpoint);
+      if (response.status === 401) {
+        feedback.textContent = '水槽を編集するにはログインしてください。';
+        return;
+      }
+      if (response.status === 404) {
+        feedback.textContent = '水槽が見つかりません。';
+        return;
+      }
+      if (!response.ok) throw new Error('tank detail unavailable');
+      const tank = await response.json();
+      for (const name of ['name', 'waterType', 'startedOn', 'description']) {
+        form.elements.namedItem(name).value = tank[name];
+      }
+      for (const name of ['widthCm', 'depthCm', 'heightCm']) {
+        form.elements.namedItem(name).value = tank.size?.[name] ?? '';
+      }
+      feedback.textContent = '';
+      form.hidden = false;
+    } catch {
+      feedback.textContent = '水槽情報を読み込めませんでした。';
+    }
+  }
+
+  loadForm();
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -54,23 +98,27 @@
     button.disabled = true;
     feedback.textContent = '';
     try {
-      const response = await fetch('/api/tanks', {
-        method: 'POST',
+      const response = await fetch(endpoint, {
+        method: editing ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(draft),
       });
       if (response.status === 201) {
         form.reset();
         feedback.textContent = '水槽を登録しました。';
+      } else if (response.status === 204 && editing) {
+        feedback.textContent = '水槽の基本情報を保存しました。';
       } else if (response.status === 401) {
-        feedback.textContent = '水槽を登録するにはログインしてください。';
+        feedback.textContent = editing ? '水槽を編集するにはログインしてください。' : '水槽を登録するにはログインしてください。';
+      } else if (response.status === 404 && editing) {
+        feedback.textContent = '水槽が見つかりません。';
       } else if (response.status === 400) {
         feedback.textContent = '入力内容を確認してください。';
       } else {
         throw new Error('registration unavailable');
       }
     } catch {
-      feedback.textContent = '水槽を登録できませんでした。時間をおいて再試行してください。';
+      feedback.textContent = '水槽情報を保存できませんでした。時間をおいて再試行してください。';
     } finally {
       button.disabled = false;
     }

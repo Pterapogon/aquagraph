@@ -13,10 +13,7 @@ type tankStore struct {
 }
 
 func (s tankStore) CreatePrivate(ctx context.Context, digest [32]byte, draft tank.Draft) (int64, error) {
-	var width, depth, height any
-	if size := draft.Size; size != nil {
-		width, depth, height = size.WidthCM, size.DepthCM, size.HeightCM
-	}
+	width, depth, height := tankDimensions(draft.Size)
 	result, err := s.db.ExecContext(ctx, `
 		INSERT INTO tanks (owner_id, name, description, water_type, started_on, width_cm, depth_cm, height_cm, visibility)
 		SELECT account_id, ?, ?, ?, ?, ?, ?, ?, 'private'
@@ -100,4 +97,33 @@ func (s tankStore) FindOwned(ctx context.Context, digest [32]byte, id int64) (ta
 		detail.Size = &tank.Size{WidthCM: width.Float64, DepthCM: depth.Float64, HeightCM: height.Float64}
 	}
 	return detail, nil
+}
+
+func tankDimensions(size *tank.Size) (width, depth, height any) {
+	if size == nil {
+		return nil, nil, nil
+	}
+	return size.WidthCM, size.DepthCM, size.HeightCM
+}
+
+func (s tankStore) UpdateOwned(ctx context.Context, digest [32]byte, id int64, draft tank.Draft) error {
+	width, depth, height := tankDimensions(draft.Size)
+	result, err := s.db.ExecContext(ctx, `
+		UPDATE tanks JOIN account_sessions ON tanks.owner_id = account_sessions.account_id
+		SET tanks.name = ?, tanks.description = ?, tanks.water_type = ?, tanks.started_on = ?,
+		    tanks.width_cm = ?, tanks.depth_cm = ?, tanks.height_cm = ?
+		WHERE tanks.id = ? AND account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
+	`, draft.Name, draft.Description, draft.WaterType, draft.StartedOn, width, depth, height, id, digest[:])
+	if err != nil {
+		return err
+	}
+	matched, err := result.RowsAffected()
+	if err != nil || matched > 0 {
+		return err
+	}
+	_, err = s.FindOwned(ctx, digest, id)
+	if err != nil {
+		return err
+	}
+	return tank.ErrNotFound
 }
