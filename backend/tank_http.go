@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/Pterapogon/aquagraph/backend/account"
 	"github.com/Pterapogon/aquagraph/backend/tank"
@@ -68,5 +70,50 @@ func ownTankListHandler(reader tank.OwnListReader) http.HandlerFunc {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(tanks)
 		}
+	}
+}
+
+func ownTankDetailHandler(reader tank.OwnDetailReader) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		cookie, err := r.Cookie(sessionCookieName)
+		if err != nil {
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+			return
+		}
+		digest, ok := account.SessionDigest(cookie.Value)
+		if !ok {
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+			return
+		}
+		id, err := strconv.ParseInt(r.PathValue("tankId"), 10, 64)
+		if err != nil || id < 1 {
+			http.NotFound(w, r)
+			return
+		}
+
+		detail, err := reader.FindOwned(r.Context(), digest, id)
+		switch {
+		case errors.Is(err, account.ErrSession):
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+			return
+		case errors.Is(err, tank.ErrNotFound):
+			http.NotFound(w, r)
+			return
+		case err != nil:
+			http.Error(w, "tank detail unavailable", http.StatusServiceUnavailable)
+			return
+		}
+
+		elapsedDays, err := tank.ElapsedDays(detail.StartedOn, time.Now())
+		if err != nil {
+			http.Error(w, "tank detail unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(struct {
+			tank.Detail
+			ElapsedDays int64 `json:"elapsedDays"`
+		}{detail, elapsedDays})
 	}
 }

@@ -9,9 +9,12 @@ const pages = new Map([
   ['/tanks/new', readFileSync(new URL('./tank-new.html', import.meta.url))],
 ]);
 
+const tankDetailPage = readFileSync(new URL('./tank-detail.html', import.meta.url));
+
 export function createFrontendServer() {
   return createServer((request, response) => {
-    const page = pages.get(request.url ?? '');
+    const path = request.url ?? '';
+    const page = /^\/tanks\/[1-9][0-9]*$/.test(path) ? tankDetailPage : pages.get(path);
     if (request.url !== '/healthz' && !page) {
       response.writeHead(404).end();
       return;

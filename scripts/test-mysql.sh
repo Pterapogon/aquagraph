@@ -142,12 +142,25 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   };
   const list = (headers) => fetch(base + "/api/tanks", { headers });
   if ((await list()).status !== 401) throw Error("anonymous list was allowed");
-  const alice = await list(await login("alice@example.com"));
+  const aliceHeaders = await login("alice@example.com");
+  const alice = await list(aliceHeaders);
   const own = alice.status === 200 ? await alice.json() : [];
   if (own.map((tank) => tank.name).join(",") !== "Planted,Reef" || own.some((tank) => tank.visibility !== "private")) {
     throw Error("expected the owners private tanks, newest first");
   }
   if ((await fetch(base + "/api/accounts", credentials("bob@example.com"))).status !== 201) throw Error("second account required for test");
-  const bob = await list(await login("bob@example.com"));
+  const bobHeaders = await login("bob@example.com");
+  const bob = await list(bobHeaders);
   if (bob.status !== 200 || JSON.stringify(await bob.json()) !== "[]") throw Error("empty list expected for another account");
+  const detail = (id, headers) => fetch(base + "/api/tanks/" + id, { headers });
+  const response = await detail(own[1].id, aliceHeaders);
+  if (response.status !== 200) throw Error("owner detail expected");
+  const reef = await response.json();
+  if (reef.name !== "Reef" || reef.startedOn !== "2026-01-02" || reef.size?.widthCm !== 60.5 || !Number.isInteger(reef.elapsedDays)) {
+    throw Error("expected saved tank details and elapsed days");
+  }
+  if ((await detail(own[1].id, bobHeaders)).status !== 404) throw Error("another account must not access detail");
+  if ((await detail(own[1].id)).status !== 401) throw Error("anonymous detail was allowed");
+  if ((await detail("9223372036854775807", aliceHeaders)).status !== 404) throw Error("missing tank should return 404");
+
 '

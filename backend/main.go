@@ -45,6 +45,7 @@ func main() {
 	tankRegistration := tank.Registration{Tanks: tankStore{db: db}}
 	mux.Handle("POST /api/tanks", protection.Handler(tankRegistrationHandler(tankRegistration)))
 	mux.Handle("GET /api/tanks", ownTankListHandler(tankStore{db: db}))
+	mux.Handle("GET /api/tanks/{tankId}", ownTankDetailHandler(tankStore{db: db}))
 
 	server := &http.Server{
 		Addr:              ":8080",

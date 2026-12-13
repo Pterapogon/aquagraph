@@ -39,6 +39,10 @@ test('serves the health endpoint and rejects unsupported requests', async (conte
   assert.equal(tanks.status, 200);
   assert.ok((await tanks.text()).includes('自分の水槽'));
 
+  const tankDetail = await fetch(new URL('/tanks/42', url));
+  assert.equal(tankDetail.status, 200);
+  assert.ok((await tankDetail.text()).includes('経過日数'));
+
   const missing = await fetch(new URL('/missing', url));
   assert.equal(missing.status, 404);
 
