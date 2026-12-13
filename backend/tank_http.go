@@ -76,19 +76,8 @@ func ownTankListHandler(reader tank.OwnListReader) http.HandlerFunc {
 func ownTankDetailHandler(reader tank.OwnDetailReader) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		cookie, err := r.Cookie(sessionCookieName)
-		if err != nil {
-			http.Error(w, "valid session required", http.StatusUnauthorized)
-			return
-		}
-		digest, ok := account.SessionDigest(cookie.Value)
+		digest, id, ok := tankOwnerTarget(w, r)
 		if !ok {
-			http.Error(w, "valid session required", http.StatusUnauthorized)
-			return
-		}
-		id, err := strconv.ParseInt(r.PathValue("tankId"), 10, 64)
-		if err != nil || id < 1 {
-			http.NotFound(w, r)
 			return
 		}
 
@@ -121,26 +110,15 @@ func ownTankDetailHandler(reader tank.OwnDetailReader) http.HandlerFunc {
 func tankEditHandler(editing tank.Editing) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		cookie, err := r.Cookie(sessionCookieName)
-		if err != nil {
-			http.Error(w, "valid session required", http.StatusUnauthorized)
-			return
-		}
-		digest, ok := account.SessionDigest(cookie.Value)
+		digest, id, ok := tankOwnerTarget(w, r)
 		if !ok {
-			http.Error(w, "valid session required", http.StatusUnauthorized)
-			return
-		}
-		id, err := strconv.ParseInt(r.PathValue("tankId"), 10, 64)
-		if err != nil || id < 1 {
-			http.NotFound(w, r)
 			return
 		}
 		var input tank.Draft
 		if !readJSON(w, r, &input) {
 			return
 		}
-		err = editing.Update(r.Context(), digest, id, input)
+		err := editing.Update(r.Context(), digest, id, input)
 		switch {
 		case errors.Is(err, tank.ErrInvalid):
 			http.Error(w, "invalid tank", http.StatusBadRequest)
@@ -150,6 +128,54 @@ func tankEditHandler(editing tank.Editing) http.HandlerFunc {
 			http.NotFound(w, r)
 		case err != nil:
 			http.Error(w, "tank update unavailable", http.StatusServiceUnavailable)
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}
+}
+
+func tankOwnerTarget(w http.ResponseWriter, r *http.Request) ([32]byte, int64, bool) {
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil {
+		http.Error(w, "valid session required", http.StatusUnauthorized)
+		return [32]byte{}, 0, false
+	}
+	digest, ok := account.SessionDigest(cookie.Value)
+	if !ok {
+		http.Error(w, "valid session required", http.StatusUnauthorized)
+		return [32]byte{}, 0, false
+	}
+	id, err := strconv.ParseInt(r.PathValue("tankId"), 10, 64)
+	if err != nil || id < 1 {
+		http.NotFound(w, r)
+		return [32]byte{}, 0, false
+	}
+	return digest, id, true
+}
+
+func tankVisibilityHandler(change tank.VisibilityChange) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		digest, id, ok := tankOwnerTarget(w, r)
+		if !ok {
+			return
+		}
+		var input struct {
+			Visibility string `json:"visibility"`
+		}
+		if !readJSON(w, r, &input) {
+			return
+		}
+		err := change.Update(r.Context(), digest, id, input.Visibility)
+		switch {
+		case errors.Is(err, tank.ErrInvalid):
+			http.Error(w, "invalid visibility", http.StatusBadRequest)
+		case errors.Is(err, account.ErrSession):
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+		case errors.Is(err, tank.ErrNotFound):
+			http.NotFound(w, r)
+		case err != nil:
+			http.Error(w, "visibility update unavailable", http.StatusServiceUnavailable)
 		default:
 			w.WriteHeader(http.StatusNoContent)
 		}

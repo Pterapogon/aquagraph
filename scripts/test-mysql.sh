@@ -180,5 +180,21 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
       revised.size !== null || revised.visibility !== "private" || !Number.isInteger(revised.elapsedDays)) {
     throw Error("tank edit did not preserve visibility or update basic fields");
   }
+  const setVisibility = (visibility, headers) => fetch(base + "/api/tanks/" + reef.id + "/visibility", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify({ visibility }),
+  });
+  if ((await setVisibility("public")).status !== 401) throw Error("anonymous visibility update accepted");
+  if ((await setVisibility("public", bobHeaders)).status !== 404) throw Error("another user changed visibility");
+  if ((await setVisibility("listed", aliceHeaders)).status !== 400) throw Error("invalid visibility accepted");
+  if ((await setVisibility("public", { ...aliceHeaders, Origin: "https://example.org" })).status !== 403) throw Error("cross-origin visibility update accepted");
+  if ((await setVisibility("public", aliceHeaders)).status !== 204 || (await setVisibility("public", aliceHeaders)).status !== 204) {
+    throw Error("expected an idempotent visibility update");
+  }
+  if ((await (await detail(reef.id, aliceHeaders)).json()).visibility !== "public") throw Error("expected public tank");
+  if ((await setVisibility("private", aliceHeaders)).status !== 204) throw Error("expected private update");
+  if ((await (await detail(reef.id, aliceHeaders)).json()).visibility !== "private") throw Error("expected private tank");
+
 
 '
