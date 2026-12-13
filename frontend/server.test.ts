@@ -50,6 +50,10 @@ test('serves the health endpoint and rejects unsupported requests', async (conte
   assert.equal(tankEdit.status, 200);
   assert.ok((await tankEdit.text()).includes('水槽の編集'));
 
+  const componentForm = await fetch(new URL('/tanks/42/components/new', url));
+  assert.equal(componentForm.status, 200);
+  assert.ok((await componentForm.text()).includes('構成項目の追加'));
+
   const missing = await fetch(new URL('/missing', url));
   assert.equal(missing.status, 404);
 

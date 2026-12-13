@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>構成項目の追加 · aquagraph</title>
+<style>
+  body { font: 1rem/1.5 system-ui, sans-serif; margin: 3rem auto; padding: 0 1rem; max-width: 32rem; }
+  form, label { display: grid; gap: 0.5rem; }
+  form { gap: 1rem; }
+  input, select, textarea, button { font: inherit; padding: 0.5rem; }
+</style>
+<main>
+  <a href="/tanks" id="back">水槽詳細へ戻る</a>
+  <h1>構成項目の追加</h1>
+  <form>
+    <label>カテゴリ
+      <select name="category" required>
+        <option value="">選択してください</option>
+        <option value="equipment">機材</option>
+        <option value="livestock">生体</option>
+        <option value="plant">水草</option>
+        <option value="coral">サンゴ</option>
+        <option value="hardscape">レイアウト素材</option>
+      </select>
+    </label>
+    <label>名称<input name="name" maxlength="100" required></label>
+    <label>メモ（任意）<textarea name="memo" maxlength="1000"></textarea></label>
+    <button type="submit">追加する</button>
+  </form>
+  <p role="status"></p>
+  <a href="/login" id="login" hidden>ログイン画面へ</a>
+</main>
+<script>
+  const endpoint = '/api' + location.pathname.slice(0, -4);
+  document.querySelector('#back').href = location.pathname.split('/components/')[0];
+  const form = document.querySelector('form');
+  const button = form.querySelector('button');
+  const feedback = document.querySelector('[role=status]');
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    button.disabled = true;
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(new FormData(form))),
+      });
+      switch (response.status) {
+        case 201:
+          form.reset();
+          feedback.textContent = '構成項目を追加しました。';
+          break;
+        case 400:
+          feedback.textContent = '入力内容を確認してください。';
+          break;
+        case 401:
+          feedback.textContent = '構成項目を追加するにはログインしてください。';
+          document.querySelector('#login').hidden = false;
+          break;
+        case 404:
+          feedback.textContent = '水槽が見つかりません。';
+          break;
+        default:
+          throw new Error('addition unavailable');
+      }
+    } catch {
+      feedback.textContent = '構成項目を追加できませんでした。';
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>

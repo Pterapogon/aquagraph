@@ -18,17 +18,17 @@ trap cleanup EXIT
 compose up -d --wait mysql
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '6'
+printf '%s\n' "$version" | grep -qx '7'
 
 compose rm -sf mysql
 compose up -d --wait mysql
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '6'
+printf '%s\n' "$version" | grep -qx '7'
 
 compose run --rm -T migrate down 1
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '6'
+printf '%s\n' "$version" | grep -qx '7'
 
 compose up --build -d backend
 compose run --build --rm -T --no-deps frontend node -e '
@@ -210,6 +210,19 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   if (after.status !== 200 || (await after.json()).map((tank) => tank.name).join(",") !== "Planted") {
     throw Error("deleted tank remains in the owner list");
   }
+  const add = (tankId, payload, headers) => fetch(base + "/api/tanks/" + tankId + "/components", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(payload),
+  });
+  const item = { category: "plant", name: "  Anubias  ", memo: "  on driftwood  " };
+  if ((await add(own[0].id, item)).status !== 401) throw Error("anonymous component addition accepted");
+  if ((await add(own[0].id, item, bobHeaders)).status !== 404) throw Error("non-owner added a component");
+  if ((await add(reef.id, item, aliceHeaders)).status !== 404) throw Error("added a component to deleted tank");
+  if ((await add(own[0].id, { ...item, category: "unknown" }, aliceHeaders)).status !== 400) throw Error("invalid category accepted");
+  const created = await add(own[0].id, item, aliceHeaders);
+  if (created.status !== 201 || !(await created.json()).id) throw Error("component was not added");
+
 
 
 
@@ -217,3 +230,14 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
 
 deleted=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE" --execute="SELECT COUNT(*) FROM tanks WHERE deleted_at IS NOT NULL"')
 test "$deleted" = 1
+
+component=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE"' <<'SQL'
+SELECT COUNT(*)
+FROM tank_components AS item
+JOIN tank_component_changes AS history ON item.id = history.component_id AND item.tank_id = history.tank_id
+WHERE item.category = 'plant' AND item.name = 'Anubias' AND item.memo = 'on driftwood'
+  AND history.action = 'added' AND history.before_snapshot IS NULL
+  AND history.after_snapshot = JSON_OBJECT('category', 'plant', 'name', 'Anubias', 'memo', 'on driftwood');
+SQL
+)
+test "$component" = 1
