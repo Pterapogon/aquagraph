@@ -114,6 +114,19 @@ func (s tankStore) UpdateOwned(ctx context.Context, digest [32]byte, id int64, d
 		    tanks.width_cm = ?, tanks.depth_cm = ?, tanks.height_cm = ?
 		WHERE tanks.id = ? AND account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
 	`, draft.Name, draft.Description, draft.WaterType, draft.StartedOn, width, depth, height, id, digest[:])
+	return s.checkOwnedUpdate(ctx, digest, id, result, err)
+}
+
+func (s tankStore) SetOwnedVisibility(ctx context.Context, digest [32]byte, id int64, visibility string) error {
+	result, err := s.db.ExecContext(ctx, `
+		UPDATE tanks JOIN account_sessions ON tanks.owner_id = account_sessions.account_id
+		SET tanks.visibility = ?
+		WHERE tanks.id = ? AND account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
+	`, visibility, id, digest[:])
+	return s.checkOwnedUpdate(ctx, digest, id, result, err)
+}
+
+func (s tankStore) checkOwnedUpdate(ctx context.Context, digest [32]byte, id int64, result sql.Result, err error) error {
 	if err != nil {
 		return err
 	}

@@ -16,7 +16,8 @@
   <a href="/login" id="login-link" hidden>ログイン画面へ</a>
   <dl hidden>
     <dt>区分</dt><dd id="water-type"></dd>
-    <dt>公開状態</dt><dd id="visibility"></dd>
+    <dt>公開状態</dt>
+    <dd><span id="visibility"></span> <button type="button" id="toggle-visibility"></button></dd>
     <dt>立ち上げ日</dt><dd id="started-on"></dd>
     <dt>経過日数</dt><dd id="elapsed-days"></dd>
     <dt>サイズ（幅 × 奥行き × 高さ）</dt><dd id="size"></dd>
@@ -26,6 +27,45 @@
 <script>
   const feedback = document.querySelector('[role=status]');
   const show = (id, value) => { document.getElementById(id).textContent = value; };
+
+  const visibilityButton = document.querySelector('#toggle-visibility');
+  let currentVisibility;
+
+  function showVisibility(visibility) {
+    currentVisibility = visibility;
+    show('visibility', visibility === 'public' ? '公開' : '非公開');
+    visibilityButton.textContent = visibility === 'public' ? '非公開にする' : '公開する';
+  }
+
+  visibilityButton.addEventListener('click', async () => {
+    const visibility = currentVisibility === 'public' ? 'private' : 'public';
+    if (visibility === 'public' &&
+        !confirm('これまでの写真とコメントも、ログイン済みの利用者に公開されます。公開しますか？')) return;
+    visibilityButton.disabled = true;
+    try {
+      const response = await fetch('/api' + location.pathname + '/visibility', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ visibility }),
+      });
+      if (response.status === 204) {
+        showVisibility(visibility);
+        feedback.textContent = '公開設定を保存しました。';
+      } else if (response.status === 401) {
+        feedback.textContent = '公開設定を変えるにはログインしてください。';
+        document.querySelector('#login-link').hidden = false;
+      } else if (response.status === 404) {
+        feedback.textContent = '水槽が見つかりません。';
+        document.querySelector('dl').hidden = true;
+      } else {
+        throw new Error('visibility update unavailable');
+      }
+    } catch {
+      feedback.textContent = '公開設定を保存できませんでした。';
+    } finally {
+      visibilityButton.disabled = false;
+    }
+  });
 
   async function loadTank() {
     try {
@@ -43,7 +83,7 @@
       const tank = await response.json();
       document.querySelector('h1').textContent = tank.name;
       show('water-type', tank.waterType === 'freshwater' ? '淡水' : '海水');
-      show('visibility', tank.visibility === 'public' ? '公開' : '非公開');
+      showVisibility(tank.visibility);
       show('started-on', tank.startedOn);
       show('elapsed-days', tank.elapsedDays < 0 ? '立ち上げまであと' + (-tank.elapsedDays) + '日' : tank.elapsedDays + '日');
       const size = tank.size;

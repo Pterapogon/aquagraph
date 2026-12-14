@@ -41,7 +41,9 @@ test('serves the health endpoint and rejects unsupported requests', async (conte
 
   const tankDetail = await fetch(new URL('/tanks/42', url));
   assert.equal(tankDetail.status, 200);
-  assert.ok((await tankDetail.text()).includes('経過日数'));
+  const detailPage = await tankDetail.text();
+  assert.ok(detailPage.includes('経過日数'));
+  assert.ok(detailPage.includes('これまでの写真とコメントも、ログイン済みの利用者に公開されます。'));
 
   const tankEdit = await fetch(new URL('/tanks/42/edit', url));
   assert.equal(tankEdit.status, 200);
