@@ -277,3 +277,38 @@ WHERE action = 'updated'
 SQL
 )
 test "$updated" = 1
+
+compose run --rm -T --no-deps frontend node --input-type=module -e '
+  const base = "http://backend:8080";
+  const login = async (email) => {
+    const response = await fetch(base + "/api/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password: "test-only-password" }),
+    });
+    const cookie = response.headers.get("set-cookie")?.split(";")[0];
+    if (response.status !== 204 || !cookie) throw Error("expected a session");
+    return { Cookie: cookie };
+  };
+  const owner = await login("alice@example.com");
+  const other = await login("bob@example.com");
+  const [tank] = await (await fetch(base + "/api/tanks", { headers: owner })).json();
+  const path = base + "/api/tanks/" + tank.id + "/components";
+  const [item] = await (await fetch(path, { headers: owner })).json();
+  const remove = (headers) => fetch(path + "/" + item.id, { method: "DELETE", headers });
+  if ((await remove()).status !== 401 || (await remove(other)).status !== 404) throw Error("unauthorized component deletion accepted");
+  if ((await remove({ ...owner, Origin: "https://example.org" })).status !== 403) throw Error("cross-origin deletion accepted");
+  if ((await remove(owner)).status !== 204 || (await remove(owner)).status !== 404) throw Error("component removal failed");
+  const current = await fetch(path, { headers: owner });
+  if (current.status !== 200 || JSON.stringify(await current.json()) !== "[]") throw Error("component remains in current list");
+'
+removed=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE"' <<'SQL'
+SELECT COUNT(*)
+FROM tank_component_changes AS history
+LEFT JOIN tank_components AS item ON item.id = history.component_id
+WHERE history.action = 'removed' AND item.id IS NULL
+  AND history.before_snapshot = JSON_OBJECT('category', 'plant', 'name', 'Anubias nana', 'memo', '')
+  AND history.after_snapshot IS NULL;
+SQL
+)
+test "$removed" = 1

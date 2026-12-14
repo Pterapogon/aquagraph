@@ -103,26 +103,7 @@ func (s tankStore) UpdateOwnedComponent(ctx context.Context, digest [32]byte, ta
 	}
 	defer tx.Rollback()
 
-	var before tank.ComponentDraft
-	err = tx.QueryRowContext(ctx, `
-		SELECT item.category, item.name, item.memo
-		FROM tank_components AS item
-		JOIN tanks ON tanks.id = item.tank_id
-		JOIN account_sessions ON account_sessions.account_id = tanks.owner_id
-		WHERE item.id = ? AND tanks.id = ? AND tanks.deleted_at IS NULL
-		  AND account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
-		FOR UPDATE
-	`, componentID, tankID, digest[:]).Scan(&before.Category, &before.Name, &before.Memo)
-	if err == sql.ErrNoRows {
-		if err := tx.Rollback(); err != nil {
-			return err
-		}
-		_, err := s.FindOwned(ctx, digest, tankID)
-		if err != nil {
-			return err
-		}
-		return tank.ErrNotFound
-	}
+	before, err := s.lockOwnedComponent(ctx, tx, digest, tankID, componentID)
 	if err != nil {
 		return err
 	}
@@ -139,6 +120,57 @@ func (s tankStore) UpdateOwnedComponent(ctx context.Context, digest [32]byte, ta
 		VALUES (?, ?, 'updated', JSON_OBJECT('category', ?, 'name', ?, 'memo', ?),
 		                         JSON_OBJECT('category', ?, 'name', ?, 'memo', ?))
 	`, tankID, componentID, before.Category, before.Name, before.Memo, draft.Category, draft.Name, draft.Memo)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s tankStore) lockOwnedComponent(ctx context.Context, tx *sql.Tx, digest [32]byte, tankID, componentID int64) (tank.ComponentDraft, error) {
+	var before tank.ComponentDraft
+	err := tx.QueryRowContext(ctx, `
+		SELECT item.category, item.name, item.memo
+		FROM tank_components AS item
+		JOIN tanks ON tanks.id = item.tank_id
+		JOIN account_sessions ON account_sessions.account_id = tanks.owner_id
+		WHERE item.id = ? AND tanks.id = ? AND tanks.deleted_at IS NULL
+		  AND account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
+		FOR UPDATE
+	`, componentID, tankID, digest[:]).Scan(&before.Category, &before.Name, &before.Memo)
+	if err == sql.ErrNoRows {
+		if err := tx.Rollback(); err != nil {
+			return tank.ComponentDraft{}, err
+		}
+		_, err := s.FindOwned(ctx, digest, tankID)
+		if err != nil {
+			return tank.ComponentDraft{}, err
+		}
+		return tank.ComponentDraft{}, tank.ErrNotFound
+	}
+	if err != nil {
+		return tank.ComponentDraft{}, err
+	}
+	return before, nil
+}
+
+func (s tankStore) DeleteOwnedComponent(ctx context.Context, digest [32]byte, tankID, componentID int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	before, err := s.lockOwnedComponent(ctx, tx, digest, tankID, componentID)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM tank_components WHERE id = ? AND tank_id = ?", componentID, tankID); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO tank_component_changes (tank_id, component_id, action, before_snapshot, after_snapshot)
+		VALUES (?, ?, 'removed', JSON_OBJECT('category', ?, 'name', ?, 'memo', ?), NULL)
+	`, tankID, componentID, before.Category, before.Name, before.Memo)
 	if err != nil {
 		return err
 	}
