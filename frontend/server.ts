@@ -20,7 +20,7 @@ export function createFrontendServer() {
     const page = pages.get(path)
       ?? (/^\/tanks\/[1-9][0-9]*$/.test(path) ? tankDetailPage : undefined)
       ?? (/^\/tanks\/[1-9][0-9]*\/edit$/.test(path) ? tankFormPage : undefined)
-      ?? (/^\/tanks\/[1-9][0-9]*\/components\/new$/.test(path) ? componentFormPage : undefined);
+      ?? (/^\/tanks\/[1-9][0-9]*\/components\/(?:new|[1-9][0-9]*\/edit)$/.test(path) ? componentFormPage : undefined);
     if (request.url !== '/healthz' && !page) {
       response.writeHead(404).end();
       return;

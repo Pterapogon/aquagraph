@@ -235,6 +235,19 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
       rows[0].category !== "plant" || rows[0].name !== "Anubias" || rows[0].memo !== "on driftwood") {
     throw Error("expected the current component and memo");
   }
+  const editComponent = (data, headers, componentId = newItem.id) => fetch(
+    base + "/api/tanks/" + own[0].id + "/components/" + componentId,
+    { method: "PUT", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(data) },
+  );
+  const change = { category: "plant", name: "Anubias nana", memo: "" };
+  if ((await editComponent(change)).status !== 401) throw Error("anonymous component edit accepted");
+  if ((await editComponent(change, bobHeaders)).status !== 404) throw Error("non-owner edited a component");
+  if ((await editComponent(change, aliceHeaders, "9223372036854775807")).status !== 404) throw Error("missing component accepted");
+  if ((await editComponent({ ...change, name: " " }, aliceHeaders)).status !== 400) throw Error("blank name accepted");
+  if ((await editComponent(change, aliceHeaders)).status !== 204 ||
+      (await editComponent(change, aliceHeaders)).status !== 204) throw Error("component edit failed");
+  const editedComponents = await (await components(own[0].id, aliceHeaders)).json();
+  if (editedComponents[0]?.name !== change.name || editedComponents[0]?.memo !== "") throw Error("component edit not reflected");
 
 
 
@@ -248,9 +261,19 @@ component=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql 
 SELECT COUNT(*)
 FROM tank_components AS item
 JOIN tank_component_changes AS history ON item.id = history.component_id AND item.tank_id = history.tank_id
-WHERE item.category = 'plant' AND item.name = 'Anubias' AND item.memo = 'on driftwood'
+WHERE item.category = 'plant' AND item.name = 'Anubias nana' AND item.memo = ''
   AND history.action = 'added' AND history.before_snapshot IS NULL
   AND history.after_snapshot = JSON_OBJECT('category', 'plant', 'name', 'Anubias', 'memo', 'on driftwood');
 SQL
 )
 test "$component" = 1
+
+updated=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE"' <<'SQL'
+SELECT COUNT(*)
+FROM tank_component_changes
+WHERE action = 'updated'
+  AND before_snapshot = JSON_OBJECT('category', 'plant', 'name', 'Anubias', 'memo', 'on driftwood')
+  AND after_snapshot = JSON_OBJECT('category', 'plant', 'name', 'Anubias nana', 'memo', '');
+SQL
+)
+test "$updated" = 1

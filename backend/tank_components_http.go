@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/Pterapogon/aquagraph/backend/account"
 	"github.com/Pterapogon/aquagraph/backend/tank"
@@ -58,6 +59,38 @@ func ownComponentsHandler(reader tank.OwnComponentsReader) http.HandlerFunc {
 		default:
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(items)
+		}
+	}
+}
+
+func componentEditHandler(editing tank.ComponentEditing) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		digest, tankID, ok := tankOwnerTarget(w, r)
+		if !ok {
+			return
+		}
+		componentID, err := strconv.ParseInt(r.PathValue("componentId"), 10, 64)
+		if err != nil || componentID < 1 {
+			http.NotFound(w, r)
+			return
+		}
+		var input tank.ComponentDraft
+		if !readJSON(w, r, &input) {
+			return
+		}
+		err = editing.Update(r.Context(), digest, tankID, componentID, input)
+		switch {
+		case errors.Is(err, tank.ErrInvalidComponent):
+			http.Error(w, "invalid tank component", http.StatusBadRequest)
+		case errors.Is(err, account.ErrSession):
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+		case errors.Is(err, tank.ErrNotFound):
+			http.NotFound(w, r)
+		case err != nil:
+			http.Error(w, "component update unavailable", http.StatusServiceUnavailable)
+		default:
+			w.WriteHeader(http.StatusNoContent)
 		}
 	}
 }
