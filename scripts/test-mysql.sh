@@ -18,17 +18,17 @@ trap cleanup EXIT
 compose up -d --wait mysql
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '5'
+printf '%s\n' "$version" | grep -qx '6'
 
 compose rm -sf mysql
 compose up -d --wait mysql
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '5'
+printf '%s\n' "$version" | grep -qx '6'
 
 compose run --rm -T migrate down 1
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '5'
+printf '%s\n' "$version" | grep -qx '6'
 
 compose up --build -d backend
 compose run --build --rm -T --no-deps frontend node -e '
@@ -195,6 +195,25 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   if ((await (await detail(reef.id, aliceHeaders)).json()).visibility !== "public") throw Error("expected public tank");
   if ((await setVisibility("private", aliceHeaders)).status !== 204) throw Error("expected private update");
   if ((await (await detail(reef.id, aliceHeaders)).json()).visibility !== "private") throw Error("expected private tank");
+  const remove = (headers) => fetch(base + "/api/tanks/" + reef.id, { method: "DELETE", headers });
+  if ((await remove()).status !== 401) throw Error("anonymous tank deletion accepted");
+  if ((await remove(bobHeaders)).status !== 404) throw Error("another user deleted a tank");
+  if ((await remove({ ...aliceHeaders, Origin: "https://example.org" })).status !== 403) throw Error("cross-origin deletion accepted");
+  if ((await remove(aliceHeaders)).status !== 204) throw Error("owner deletion failed");
+  if ((await remove(aliceHeaders)).status !== 404 || (await detail(reef.id, aliceHeaders)).status !== 404) {
+    throw Error("deleted tank is still accessible");
+  }
+  if ((await update(edited, aliceHeaders)).status !== 404 || (await setVisibility("public", aliceHeaders)).status !== 404) {
+    throw Error("deleted tank is still editable");
+  }
+  const after = await list(aliceHeaders);
+  if (after.status !== 200 || (await after.json()).map((tank) => tank.name).join(",") !== "Planted") {
+    throw Error("deleted tank remains in the owner list");
+  }
+
 
 
 '
+
+deleted=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE" --execute="SELECT COUNT(*) FROM tanks WHERE deleted_at IS NOT NULL"')
+test "$deleted" = 1

@@ -23,13 +23,35 @@
     <dt>サイズ（幅 × 奥行き × 高さ）</dt><dd id="size"></dd>
     <dt>説明</dt><dd id="description"></dd>
   </dl>
+  <button type="button" id="delete-tank" hidden>水槽を削除する</button>
 </main>
 <script>
   const feedback = document.querySelector('[role=status]');
   const show = (id, value) => { document.getElementById(id).textContent = value; };
 
   const visibilityButton = document.querySelector('#toggle-visibility');
+  const deleteButton = document.querySelector('#delete-tank');
   let currentVisibility;
+
+  deleteButton.addEventListener('click', async () => {
+    if (!confirm('この水槽を削除しますか？削除後は、水槽と紐づく記録を閲覧できなくなります。')) return;
+    deleteButton.disabled = true;
+    try {
+      const response = await fetch('/api' + location.pathname, { method: 'DELETE' });
+      if (response.status === 204 || response.status === 404) {
+        location.assign('/tanks');
+      } else if (response.status === 401) {
+        feedback.textContent = '水槽を削除するにはログインしてください。';
+        document.querySelector('#login-link').hidden = false;
+      } else {
+        throw new Error('tank deletion unavailable');
+      }
+    } catch {
+      feedback.textContent = '水槽を削除できませんでした。';
+    } finally {
+      deleteButton.disabled = false;
+    }
+  });
 
   function showVisibility(visibility) {
     currentVisibility = visibility;
@@ -93,6 +115,7 @@
       const editLink = document.querySelector('#edit-tank');
       editLink.href = location.pathname + '/edit';
       editLink.hidden = false;
+      deleteButton.hidden = false;
       feedback.textContent = '';
     } catch {
       feedback.textContent = '水槽の詳細を読み込めませんでした。';

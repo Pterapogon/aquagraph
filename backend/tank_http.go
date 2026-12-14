@@ -181,3 +181,24 @@ func tankVisibilityHandler(change tank.VisibilityChange) http.HandlerFunc {
 		}
 	}
 }
+
+func tankDeleteHandler(deleter tank.OwnDeleter) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		digest, id, ok := tankOwnerTarget(w, r)
+		if !ok {
+			return
+		}
+		err := deleter.DeleteOwned(r.Context(), digest, id)
+		switch {
+		case errors.Is(err, account.ErrSession):
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+		case errors.Is(err, tank.ErrNotFound):
+			http.NotFound(w, r)
+		case err != nil:
+			http.Error(w, "tank deletion unavailable", http.StatusServiceUnavailable)
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}
+}

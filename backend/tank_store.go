@@ -35,7 +35,7 @@ func (s tankStore) CreatePrivate(ctx context.Context, digest [32]byte, draft tan
 func (s tankStore) ListOwned(ctx context.Context, digest [32]byte) ([]tank.Summary, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT tanks.id, COALESCE(tanks.name, ''), COALESCE(tanks.water_type, ''), COALESCE(tanks.visibility, '')
-		FROM account_sessions LEFT JOIN tanks ON tanks.owner_id = account_sessions.account_id
+		FROM account_sessions LEFT JOIN tanks ON tanks.owner_id = account_sessions.account_id AND tanks.deleted_at IS NULL
 		WHERE account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
 		ORDER BY tanks.id DESC
 	`, digest[:])
@@ -77,7 +77,7 @@ func (s tankStore) FindOwned(ctx context.Context, digest [32]byte, id int64) (ta
 		       COALESCE(DATE_FORMAT(tanks.started_on, '%Y-%m-%d'), ''),
 		       tanks.width_cm, tanks.depth_cm, tanks.height_cm
 		FROM account_sessions
-		LEFT JOIN tanks ON tanks.owner_id = account_sessions.account_id AND tanks.id = ?
+		LEFT JOIN tanks ON tanks.owner_id = account_sessions.account_id AND tanks.id = ? AND tanks.deleted_at IS NULL
 		WHERE account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
 	`, id, digest[:]).Scan(
 		&tankID, &detail.Name, &detail.WaterType, &detail.Visibility,
@@ -112,7 +112,7 @@ func (s tankStore) UpdateOwned(ctx context.Context, digest [32]byte, id int64, d
 		UPDATE tanks JOIN account_sessions ON tanks.owner_id = account_sessions.account_id
 		SET tanks.name = ?, tanks.description = ?, tanks.water_type = ?, tanks.started_on = ?,
 		    tanks.width_cm = ?, tanks.depth_cm = ?, tanks.height_cm = ?
-		WHERE tanks.id = ? AND account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
+		WHERE tanks.id = ? AND tanks.deleted_at IS NULL AND account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
 	`, draft.Name, draft.Description, draft.WaterType, draft.StartedOn, width, depth, height, id, digest[:])
 	return s.checkOwnedUpdate(ctx, digest, id, result, err)
 }
@@ -121,7 +121,7 @@ func (s tankStore) SetOwnedVisibility(ctx context.Context, digest [32]byte, id i
 	result, err := s.db.ExecContext(ctx, `
 		UPDATE tanks JOIN account_sessions ON tanks.owner_id = account_sessions.account_id
 		SET tanks.visibility = ?
-		WHERE tanks.id = ? AND account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
+		WHERE tanks.id = ? AND tanks.deleted_at IS NULL AND account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
 	`, visibility, id, digest[:])
 	return s.checkOwnedUpdate(ctx, digest, id, result, err)
 }
@@ -139,4 +139,14 @@ func (s tankStore) checkOwnedUpdate(ctx context.Context, digest [32]byte, id int
 		return err
 	}
 	return tank.ErrNotFound
+}
+
+func (s tankStore) DeleteOwned(ctx context.Context, digest [32]byte, id int64) error {
+	result, err := s.db.ExecContext(ctx, `
+		UPDATE tanks JOIN account_sessions ON tanks.owner_id = account_sessions.account_id
+		SET tanks.deleted_at = UTC_TIMESTAMP(6)
+		WHERE tanks.id = ? AND tanks.deleted_at IS NULL
+		  AND account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
+	`, id, digest[:])
+	return s.checkOwnedUpdate(ctx, digest, id, result, err)
 }
