@@ -16,6 +16,8 @@ const componentFormPage = readFileSync(new URL('./component-new.html', import.me
 
 const componentHistoryPage = readFileSync(new URL('./component-history.html', import.meta.url));
 
+const growthFormPage = readFileSync(new URL('./growth-new.html', import.meta.url));
+
 export function createFrontendServer() {
   return createServer((request, response) => {
     const path = request.url ?? '';
@@ -23,7 +25,8 @@ export function createFrontendServer() {
       ?? (/^\/tanks\/[1-9][0-9]*$/.test(path) ? tankDetailPage : undefined)
       ?? (/^\/tanks\/[1-9][0-9]*\/edit$/.test(path) ? tankFormPage : undefined)
       ?? (/^\/tanks\/[1-9][0-9]*\/components\/(?:new|[1-9][0-9]*\/edit)$/.test(path) ? componentFormPage : undefined)
-      ?? (/^\/tanks\/[1-9][0-9]*\/component-history$/.test(path) ? componentHistoryPage : undefined);
+      ?? (/^\/tanks\/[1-9][0-9]*\/component-history$/.test(path) ? componentHistoryPage : undefined)
+      ?? (/^\/tanks\/[1-9][0-9]*\/records\/new$/.test(path) ? growthFormPage : undefined);
     if (request.url !== '/healthz' && !page) {
       response.writeHead(404).end();
       return;

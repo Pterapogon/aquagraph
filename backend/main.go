@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Pterapogon/aquagraph/backend/account"
+	"github.com/Pterapogon/aquagraph/backend/growth"
 	"github.com/Pterapogon/aquagraph/backend/tank"
 	"github.com/go-sql-driver/mysql"
 )
@@ -54,6 +55,9 @@ func main() {
 	mux.Handle("GET /api/tanks/{tankId}/component-history", ownComponentHistoryHandler(tankStore{db: db}))
 	mux.Handle("PUT /api/tanks/{tankId}/components/{componentId}", protection.Handler(componentEditHandler(tank.ComponentEditing{Tanks: tankStore{db: db}})))
 	mux.Handle("DELETE /api/tanks/{tankId}/components/{componentId}", protection.Handler(componentDeleteHandler(tankStore{db: db})))
+	owner := tankStore{db: db}
+	records := growthStore{tanks: owner, photoDirectory: "/var/lib/aquagraph/photos"}
+	mux.Handle("POST /api/tanks/{tankId}/records", protection.Handler(growthPostHandler(owner, growth.Posting{Records: records})))
 
 	server := &http.Server{
 		Addr:              ":8080",
