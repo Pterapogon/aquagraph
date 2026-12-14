@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>水槽の詳細 · aquagraph</title>
+<style>
+  body { font: 1rem/1.5 system-ui, sans-serif; margin: 3rem auto; padding: 0 1rem; max-width: 32rem; overflow-wrap: anywhere; }
+  dt { font-weight: bold; margin-top: 0.75rem; }
+  dd { margin-left: 0; white-space: pre-wrap; }
+</style>
+<main>
+  <a href="/tanks">自分の水槽一覧へ</a>
+  <h1>水槽の詳細</h1>
+  <p role="status">読み込み中です。</p>
+  <a href="/login" id="login-link" hidden>ログイン画面へ</a>
+  <dl hidden>
+    <dt>区分</dt><dd id="water-type"></dd>
+    <dt>公開状態</dt><dd id="visibility"></dd>
+    <dt>立ち上げ日</dt><dd id="started-on"></dd>
+    <dt>経過日数</dt><dd id="elapsed-days"></dd>
+    <dt>サイズ（幅 × 奥行き × 高さ）</dt><dd id="size"></dd>
+    <dt>説明</dt><dd id="description"></dd>
+  </dl>
+</main>
+<script>
+  const feedback = document.querySelector('[role=status]');
+  const show = (id, value) => { document.getElementById(id).textContent = value; };
+
+  async function loadTank() {
+    try {
+      const response = await fetch('/api' + location.pathname);
+      if (response.status === 401) {
+        feedback.textContent = '水槽を見るにはログインしてください。';
+        document.querySelector('#login-link').hidden = false;
+        return;
+      }
+      if (response.status === 404) {
+        feedback.textContent = '水槽が見つかりません。';
+        return;
+      }
+      if (!response.ok) throw new Error('tank detail unavailable');
+      const tank = await response.json();
+      document.querySelector('h1').textContent = tank.name;
+      show('water-type', tank.waterType === 'freshwater' ? '淡水' : '海水');
+      show('visibility', tank.visibility === 'public' ? '公開' : '非公開');
+      show('started-on', tank.startedOn);
+      show('elapsed-days', tank.elapsedDays < 0 ? '立ち上げまであと' + (-tank.elapsedDays) + '日' : tank.elapsedDays + '日');
+      const size = tank.size;
+      show('size', size ? [size.widthCm, size.depthCm, size.heightCm].join(' × ') + ' cm' : '未登録');
+      show('description', tank.description || '未登録');
+      document.querySelector('dl').hidden = false;
+      feedback.textContent = '';
+    } catch {
+      feedback.textContent = '水槽の詳細を読み込めませんでした。';
+    }
+  }
+  loadTank();
+</script>

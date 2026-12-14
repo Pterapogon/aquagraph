@@ -69,3 +69,35 @@ func (s tankStore) ListOwned(ctx context.Context, digest [32]byte) ([]tank.Summa
 		}
 	}
 }
+
+func (s tankStore) FindOwned(ctx context.Context, digest [32]byte, id int64) (tank.Detail, error) {
+	var detail tank.Detail
+	var tankID sql.NullInt64
+	var width, depth, height sql.NullFloat64
+	err := s.db.QueryRowContext(ctx, `
+		SELECT tanks.id, COALESCE(tanks.name, ''), COALESCE(tanks.water_type, ''),
+		       COALESCE(tanks.visibility, ''), COALESCE(tanks.description, ''),
+		       COALESCE(DATE_FORMAT(tanks.started_on, '%Y-%m-%d'), ''),
+		       tanks.width_cm, tanks.depth_cm, tanks.height_cm
+		FROM account_sessions
+		LEFT JOIN tanks ON tanks.owner_id = account_sessions.account_id AND tanks.id = ?
+		WHERE account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
+	`, id, digest[:]).Scan(
+		&tankID, &detail.Name, &detail.WaterType, &detail.Visibility,
+		&detail.Description, &detail.StartedOn, &width, &depth, &height,
+	)
+	if err == sql.ErrNoRows {
+		return tank.Detail{}, account.ErrSession
+	}
+	if err != nil {
+		return tank.Detail{}, err
+	}
+	if !tankID.Valid {
+		return tank.Detail{}, tank.ErrNotFound
+	}
+	detail.ID = tankID.Int64
+	if width.Valid && depth.Valid && height.Valid {
+		detail.Size = &tank.Size{WidthCM: width.Float64, DepthCM: depth.Float64, HeightCM: height.Float64}
+	}
+	return detail, nil
+}
