@@ -221,6 +221,9 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   if ((await components(reef.id, aliceHeaders)).status !== 404) throw Error("listed components of deleted tank");
   const empty = await components(own[0].id, aliceHeaders);
   if (empty.status !== 200 || JSON.stringify(await empty.json()) !== "[]") throw Error("expected an empty component list");
+  const emptyHistory = await fetch(base + "/api/tanks/" + own[0].id + "/component-history", { headers: aliceHeaders });
+  if (emptyHistory.status !== 200 || JSON.stringify(await emptyHistory.json()) !== "[]") throw Error("expected an empty component history");
+
   const item = { category: "plant", name: "  Anubias  ", memo: "  on driftwood  " };
   if ((await add(own[0].id, item)).status !== 401) throw Error("anonymous component addition accepted");
   if ((await add(own[0].id, item, bobHeaders)).status !== 404) throw Error("non-owner added a component");
@@ -301,6 +304,24 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   if ((await remove(owner)).status !== 204 || (await remove(owner)).status !== 404) throw Error("component removal failed");
   const current = await fetch(path, { headers: owner });
   if (current.status !== 200 || JSON.stringify(await current.json()) !== "[]") throw Error("component remains in current list");
+  const historyPath = base + "/api/tanks/" + tank.id + "/component-history";
+  if ((await fetch(historyPath)).status !== 401) throw Error("anonymous user accessed component history");
+  const visibility = await fetch(base + "/api/tanks/" + tank.id + "/visibility", {
+    method: "PUT", headers: { ...owner, "Content-Type": "application/json" }, body: JSON.stringify({ visibility: "public" }),
+  });
+  if (visibility.status !== 204 || (await fetch(historyPath, { headers: other })).status !== 404) {
+    throw Error("public tank history should stay owner-only");
+  }
+  const response = await fetch(historyPath, { headers: owner });
+  const changes = await response.json();
+  if (response.status !== 200 || changes.map((change) => change.action).join(",") !== "removed,updated,added" ||
+      changes.some((change) => change.componentId !== item.id || !Number.isFinite(Date.parse(change.changedAt))) ||
+      changes[0].before?.name !== "Anubias nana" || changes[0].after !== null ||
+      changes[1].before?.name !== "Anubias" || changes[1].after?.name !== "Anubias nana" ||
+      changes[2].before !== null || changes[2].after?.memo !== "on driftwood") {
+    throw Error("history should retain add, edit and deleted snapshots in newest-first order");
+  }
+
 '
 removed=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE"' <<'SQL'
 SELECT COUNT(*)

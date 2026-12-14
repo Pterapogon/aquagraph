@@ -75,3 +75,15 @@ func (e ComponentEditing) Update(ctx context.Context, digest [32]byte, tankID, c
 type OwnComponentDeleter interface {
 	DeleteOwnedComponent(ctx context.Context, digest [32]byte, tankID, componentID int64) error
 }
+
+type ComponentChange struct {
+	ComponentID int64           `json:"componentId,string"`
+	Action      string          `json:"action"`
+	ChangedAt   string          `json:"changedAt"`
+	Before      *ComponentDraft `json:"before"`
+	After       *ComponentDraft `json:"after"`
+}
+
+type OwnComponentHistoryReader interface {
+	ListOwnedComponentChanges(ctx context.Context, digest [32]byte, tankID int64) ([]ComponentChange, error)
+}

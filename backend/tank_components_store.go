@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 
 	"github.com/Pterapogon/aquagraph/backend/account"
 	"github.com/Pterapogon/aquagraph/backend/tank"
@@ -175,4 +176,57 @@ func (s tankStore) DeleteOwnedComponent(ctx context.Context, digest [32]byte, ta
 		return err
 	}
 	return tx.Commit()
+}
+
+func (s tankStore) ListOwnedComponentChanges(ctx context.Context, digest [32]byte, tankID int64) ([]tank.ComponentChange, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT tanks.id, change_row.component_id, COALESCE(change_row.action, ''),
+		       COALESCE(DATE_FORMAT(change_row.changed_at, '%Y-%m-%dT%H:%i:%s.%fZ'), ''),
+		       change_row.before_snapshot, change_row.after_snapshot
+		FROM account_sessions
+		LEFT JOIN tanks ON tanks.owner_id = account_sessions.account_id AND tanks.id = ? AND tanks.deleted_at IS NULL
+		LEFT JOIN tank_component_changes AS change_row ON change_row.tank_id = tanks.id
+		WHERE account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
+		ORDER BY change_row.changed_at DESC, change_row.id DESC
+	`, tankID, digest[:])
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	changes := make([]tank.ComponentChange, 0)
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		return nil, account.ErrSession
+	}
+	for {
+		var foundTank, componentID sql.NullInt64
+		var before, after []byte
+		var change tank.ComponentChange
+		if err := rows.Scan(&foundTank, &componentID, &change.Action, &change.ChangedAt, &before, &after); err != nil {
+			return nil, err
+		}
+		if !foundTank.Valid {
+			return nil, tank.ErrNotFound
+		}
+		if componentID.Valid {
+			change.ComponentID = componentID.Int64
+			if before != nil {
+				if err := json.Unmarshal(before, &change.Before); err != nil {
+					return nil, err
+				}
+			}
+			if after != nil {
+				if err := json.Unmarshal(after, &change.After); err != nil {
+					return nil, err
+				}
+			}
+			changes = append(changes, change)
+		}
+		if !rows.Next() {
+			return changes, rows.Err()
+		}
+	}
 }
