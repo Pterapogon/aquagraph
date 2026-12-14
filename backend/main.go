@@ -18,7 +18,7 @@ func main() {
 	mux.HandleFunc("GET /healthz", health)
 	config := mysql.NewConfig()
 	config.Net = "tcp"
-	config.ClientFoundRows = true // An unchanged display name still matches an authenticated account.
+	config.ClientFoundRows = true // Count matched rows even when an authenticated update changes no values.
 	config.Addr = "mysql:3306"
 	config.DBName = os.Getenv("MYSQL_DATABASE")
 	config.User = os.Getenv("MYSQL_USER")
@@ -46,6 +46,7 @@ func main() {
 	mux.Handle("POST /api/tanks", protection.Handler(tankRegistrationHandler(tankRegistration)))
 	mux.Handle("GET /api/tanks", ownTankListHandler(tankStore{db: db}))
 	mux.Handle("GET /api/tanks/{tankId}", ownTankDetailHandler(tankStore{db: db}))
+	mux.Handle("PUT /api/tanks/{tankId}", protection.Handler(tankEditHandler(tank.Editing{Tanks: tankStore{db: db}})))
 
 	server := &http.Server{
 		Addr:              ":8080",

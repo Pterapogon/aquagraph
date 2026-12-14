@@ -117,3 +117,41 @@ func ownTankDetailHandler(reader tank.OwnDetailReader) http.HandlerFunc {
 		}{detail, elapsedDays})
 	}
 }
+
+func tankEditHandler(editing tank.Editing) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		cookie, err := r.Cookie(sessionCookieName)
+		if err != nil {
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+			return
+		}
+		digest, ok := account.SessionDigest(cookie.Value)
+		if !ok {
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+			return
+		}
+		id, err := strconv.ParseInt(r.PathValue("tankId"), 10, 64)
+		if err != nil || id < 1 {
+			http.NotFound(w, r)
+			return
+		}
+		var input tank.Draft
+		if !readJSON(w, r, &input) {
+			return
+		}
+		err = editing.Update(r.Context(), digest, id, input)
+		switch {
+		case errors.Is(err, tank.ErrInvalid):
+			http.Error(w, "invalid tank", http.StatusBadRequest)
+		case errors.Is(err, account.ErrSession):
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+		case errors.Is(err, tank.ErrNotFound):
+			http.NotFound(w, r)
+		case err != nil:
+			http.Error(w, "tank update unavailable", http.StatusServiceUnavailable)
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}
+}

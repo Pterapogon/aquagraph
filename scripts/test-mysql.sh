@@ -162,5 +162,23 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   if ((await detail(own[1].id, bobHeaders)).status !== 404) throw Error("another account must not access detail");
   if ((await detail(own[1].id)).status !== 401) throw Error("anonymous detail was allowed");
   if ((await detail("9223372036854775807", aliceHeaders)).status !== 404) throw Error("missing tank should return 404");
+  const update = (input, headers) => fetch(base + "/api/tanks/" + reef.id, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(input),
+  });
+  const edited = { name: "Reef revised", description: "Corrected date", waterType: "saltwater", startedOn: "2026-01-03", size: null };
+  if ((await update(edited)).status !== 401) throw Error("anonymous tank update accepted");
+  if ((await update(edited, bobHeaders)).status !== 404) throw Error("another user edited a tank");
+  if ((await update({ ...edited, visibility: "public" }, aliceHeaders)).status !== 400) throw Error("visibility override accepted");
+  if ((await update({ ...edited, startedOn: "2026-02-30" }, aliceHeaders)).status !== 400) throw Error("invalid date accepted");
+  if ((await update(edited, aliceHeaders)).status !== 204 || (await update(edited, aliceHeaders)).status !== 204) {
+    throw Error("owner should be able to replace tank details repeatedly");
+  }
+  const revised = await (await detail(reef.id, aliceHeaders)).json();
+  if (revised.name !== edited.name || revised.startedOn !== edited.startedOn || revised.description !== edited.description ||
+      revised.size !== null || revised.visibility !== "private" || !Number.isInteger(revised.elapsedDays)) {
+    throw Error("tank edit did not preserve visibility or update basic fields");
+  }
 
 '
