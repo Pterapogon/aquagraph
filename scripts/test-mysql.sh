@@ -126,3 +126,28 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
 tanks=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE" --execute="SELECT CONCAT_WS(CHAR(124), email, name, water_type, started_on, visibility, IFNULL(CAST(width_cm AS CHAR), CHAR(45)), IFNULL(CAST(depth_cm AS CHAR), CHAR(45)), IFNULL(CAST(height_cm AS CHAR), CHAR(45))) FROM tanks JOIN accounts ON accounts.id = tanks.owner_id ORDER BY tanks.id"')
 printf '%s\n' "$tanks" | grep -Fxq 'alice@example.com|Reef|saltwater|2026-01-02|private|60.50|30.00|36.00'
 printf '%s\n' "$tanks" | grep -Fxq 'alice@example.com|Planted|freshwater|2026-01-02|private|-|-|-'
+
+compose run --rm -T --no-deps frontend node --input-type=module -e '
+  const base = "http://backend:8080";
+  const credentials = (email) => ({
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password: "test-only-password" }),
+  });
+  const login = async (email) => {
+    const response = await fetch(base + "/api/sessions", credentials(email));
+    const cookie = response.headers.get("set-cookie")?.split(";")[0];
+    if (response.status !== 204 || !cookie) throw Error("login required for test");
+    return { Cookie: cookie };
+  };
+  const list = (headers) => fetch(base + "/api/tanks", { headers });
+  if ((await list()).status !== 401) throw Error("anonymous list was allowed");
+  const alice = await list(await login("alice@example.com"));
+  const own = alice.status === 200 ? await alice.json() : [];
+  if (own.map((tank) => tank.name).join(",") !== "Planted,Reef" || own.some((tank) => tank.visibility !== "private")) {
+    throw Error("expected the owners private tanks, newest first");
+  }
+  if ((await fetch(base + "/api/accounts", credentials("bob@example.com"))).status !== 201) throw Error("second account required for test");
+  const bob = await list(await login("bob@example.com"));
+  if (bob.status !== 200 || JSON.stringify(await bob.json()) !== "[]") throw Error("empty list expected for another account");
+'
