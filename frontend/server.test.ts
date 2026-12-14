@@ -43,6 +43,7 @@ test('serves the health endpoint and rejects unsupported requests', async (conte
   assert.equal(tankDetail.status, 200);
   const detailPage = await tankDetail.text();
   assert.ok(detailPage.includes('経過日数'));
+  assert.ok(detailPage.includes('現在の構成'));
   assert.ok(detailPage.includes('水槽を削除する'));
   assert.ok(detailPage.includes('これまでの写真とコメントも、ログイン済みの利用者に公開されます。'));
 

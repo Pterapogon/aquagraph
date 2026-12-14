@@ -38,3 +38,12 @@ func (a ComponentAddition) Add(ctx context.Context, digest [32]byte, tankID int6
 		return 0, ErrInvalidComponent
 	}
 }
+
+type Component struct {
+	ID int64 `json:"id,string"`
+	ComponentDraft
+}
+
+type OwnComponentsReader interface {
+	ListOwnedComponents(ctx context.Context, digest [32]byte, tankID int64) ([]Component, error)
+}

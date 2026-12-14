@@ -215,13 +215,26 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(payload),
   });
+  const components = (tankId, headers) => fetch(base + "/api/tanks/" + tankId + "/components", { headers });
+  if ((await components(own[0].id)).status !== 401) throw Error("anonymous component listing accepted");
+  if ((await components(own[0].id, bobHeaders)).status !== 404) throw Error("non-owner listed components");
+  if ((await components(reef.id, aliceHeaders)).status !== 404) throw Error("listed components of deleted tank");
+  const empty = await components(own[0].id, aliceHeaders);
+  if (empty.status !== 200 || JSON.stringify(await empty.json()) !== "[]") throw Error("expected an empty component list");
   const item = { category: "plant", name: "  Anubias  ", memo: "  on driftwood  " };
   if ((await add(own[0].id, item)).status !== 401) throw Error("anonymous component addition accepted");
   if ((await add(own[0].id, item, bobHeaders)).status !== 404) throw Error("non-owner added a component");
   if ((await add(reef.id, item, aliceHeaders)).status !== 404) throw Error("added a component to deleted tank");
   if ((await add(own[0].id, { ...item, category: "unknown" }, aliceHeaders)).status !== 400) throw Error("invalid category accepted");
   const created = await add(own[0].id, item, aliceHeaders);
-  if (created.status !== 201 || !(await created.json()).id) throw Error("component was not added");
+  if (created.status !== 201) throw Error("component was not added");
+  const newItem = await created.json();
+  const current = await components(own[0].id, aliceHeaders);
+  const rows = await current.json();
+  if (current.status !== 200 || rows.length !== 1 || rows[0].id !== newItem.id ||
+      rows[0].category !== "plant" || rows[0].name !== "Anubias" || rows[0].memo !== "on driftwood") {
+    throw Error("expected the current component and memo");
+  }
 
 
 

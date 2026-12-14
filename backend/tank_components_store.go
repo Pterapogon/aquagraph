@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"database/sql"
+
+	"github.com/Pterapogon/aquagraph/backend/account"
 
 	"github.com/Pterapogon/aquagraph/backend/tank"
 )
@@ -52,4 +55,44 @@ func (s tankStore) AddOwnedComponent(ctx context.Context, digest [32]byte, tankI
 		return 0, err
 	}
 	return componentID, nil
+}
+
+func (s tankStore) ListOwnedComponents(ctx context.Context, digest [32]byte, tankID int64) ([]tank.Component, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT tanks.id, item.id, COALESCE(item.category, ''), COALESCE(item.name, ''), COALESCE(item.memo, '')
+		FROM account_sessions
+		LEFT JOIN tanks ON tanks.owner_id = account_sessions.account_id AND tanks.id = ? AND tanks.deleted_at IS NULL
+		LEFT JOIN tank_components AS item ON item.tank_id = tanks.id
+		WHERE account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
+		ORDER BY item.category, item.id
+	`, tankID, digest[:])
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	components := make([]tank.Component, 0)
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		return nil, account.ErrSession
+	}
+	for {
+		var foundTank, componentID sql.NullInt64
+		var component tank.Component
+		if err := rows.Scan(&foundTank, &componentID, &component.Category, &component.Name, &component.Memo); err != nil {
+			return nil, err
+		}
+		if !foundTank.Valid {
+			return nil, tank.ErrNotFound
+		}
+		if componentID.Valid {
+			component.ID = componentID.Int64
+			components = append(components, component)
+		}
+		if !rows.Next() {
+			return components, rows.Err()
+		}
+	}
 }

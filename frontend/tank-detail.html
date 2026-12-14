@@ -24,6 +24,11 @@
     <dt>サイズ（幅 × 奥行き × 高さ）</dt><dd id="size"></dd>
     <dt>説明</dt><dd id="description"></dd>
   </dl>
+  <section id="components" hidden>
+    <h2>現在の構成</h2>
+    <p id="component-status" role="status">読み込み中です。</p>
+    <div id="component-groups"></div>
+  </section>
   <button type="button" id="delete-tank" hidden>水槽を削除する</button>
 </main>
 <script>
@@ -90,6 +95,49 @@
     }
   });
 
+  async function loadComponents() {
+    const status = document.querySelector('#component-status');
+    try {
+      const response = await fetch('/api' + location.pathname + '/components');
+      if (response.status === 401) {
+        status.textContent = '構成を見るにはログインしてください。';
+        document.querySelector('#login-link').hidden = false;
+        return;
+      }
+      if (response.status === 404) {
+        status.textContent = '水槽が見つかりません。';
+        return;
+      }
+      if (!response.ok) throw new Error('component list unavailable');
+      const components = await response.json();
+      const groups = document.querySelector('#component-groups');
+      for (const [category, label] of [
+        ['equipment', '機材'], ['livestock', '生体'], ['plant', '水草'],
+        ['coral', 'サンゴ'], ['hardscape', 'レイアウト素材'],
+      ]) {
+        const items = components.filter((item) => item.category === category);
+        if (items.length === 0) continue;
+        const heading = document.createElement('h3');
+        heading.textContent = label;
+        const list = document.createElement('ul');
+        for (const item of items) {
+          const entry = document.createElement('li');
+          entry.textContent = item.name;
+          if (item.memo) {
+            const memo = document.createElement('div');
+            memo.textContent = item.memo;
+            entry.append(memo);
+          }
+          list.append(entry);
+        }
+        groups.append(heading, list);
+      }
+      status.textContent = components.length === 0 ? '構成項目がまだありません。' : '';
+    } catch {
+      status.textContent = '構成一覧を読み込めませんでした。';
+    }
+  }
+
   async function loadTank() {
     try {
       const response = await fetch('/api' + location.pathname);
@@ -119,6 +167,8 @@
       const componentLink = document.querySelector('#add-component');
       componentLink.href = location.pathname + '/components/new';
       componentLink.hidden = false;
+      document.querySelector('#components').hidden = false;
+      loadComponents();
       deleteButton.hidden = false;
       feedback.textContent = '';
     } catch {
