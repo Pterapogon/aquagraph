@@ -5,6 +5,7 @@ RUN go mod download
 COPY *.go ./
 COPY account/ ./account/
 COPY tank/ ./tank/
+COPY photo/ ./photo/
 
 FROM source AS test
 CMD ["go", "test", "./..."]
