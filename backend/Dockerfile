@@ -4,6 +4,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go ./
 COPY account/ ./account/
+COPY tank/ ./tank/
 
 FROM source AS test
 CMD ["go", "test", "./..."]

@@ -18,17 +18,17 @@ trap cleanup EXIT
 compose up -d --wait mysql
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '4'
+printf '%s\n' "$version" | grep -qx '5'
 
 compose rm -sf mysql
 compose up -d --wait mysql
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '4'
+printf '%s\n' "$version" | grep -qx '5'
 
 compose run --rm -T migrate down 1
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '4'
+printf '%s\n' "$version" | grep -qx '5'
 
 compose up --build -d backend
 compose run --build --rm -T --no-deps frontend node -e '
@@ -101,3 +101,28 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
 '
 remaining_digest=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE" --execute="SELECT LOWER(HEX(token_digest)) FROM account_sessions"')
 test "$remaining_digest" = "$digest"
+
+compose run --rm -T --no-deps frontend node --input-type=module -e '
+  const login = await fetch("http://backend:8080/api/sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "alice@example.com", password: "test-only-password" }),
+  });
+  const cookie = login.headers.get("set-cookie")?.split(";")[0];
+  if (login.status !== 204 || !cookie) throw Error("login required for test");
+  const draft = { name: "  Reef  ", waterType: "saltwater", startedOn: "2026-01-02" };
+  const register = (data, headers = {}) => fetch("http://backend:8080/api/tanks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(data),
+  });
+  if ((await register(draft)).status !== 401) throw Error("anonymous registration accepted");
+  if ((await register({ ...draft, ownerId: "100" }, { Cookie: cookie })).status !== 400) throw Error("client owner override accepted");
+  if ((await register({ ...draft, size: { widthCm: 60 } }, { Cookie: cookie })).status !== 400) throw Error("partial size accepted");
+  const reef = await register({ ...draft, size: { widthCm: 60.5, depthCm: 30, heightCm: 36 } }, { Cookie: cookie });
+  if (reef.status !== 201 || !(/^\d+$/).test((await reef.json()).id)) throw Error("expected a registered reef");
+  if ((await register({ ...draft, name: "Planted", waterType: "freshwater" }, { Cookie: cookie })).status !== 201) throw Error("expected a second tank without dimensions");
+'
+tanks=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE" --execute="SELECT CONCAT_WS(CHAR(124), email, name, water_type, started_on, visibility, IFNULL(CAST(width_cm AS CHAR), CHAR(45)), IFNULL(CAST(depth_cm AS CHAR), CHAR(45)), IFNULL(CAST(height_cm AS CHAR), CHAR(45))) FROM tanks JOIN accounts ON accounts.id = tanks.owner_id ORDER BY tanks.id"')
+printf '%s\n' "$tanks" | grep -Fxq 'alice@example.com|Reef|saltwater|2026-01-02|private|60.50|30.00|36.00'
+printf '%s\n' "$tanks" | grep -Fxq 'alice@example.com|Planted|freshwater|2026-01-02|private|-|-|-'

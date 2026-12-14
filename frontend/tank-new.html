@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>水槽の登録 · aquagraph</title>
+<style>
+  body { font: 1rem/1.5 system-ui, sans-serif; margin: 3rem auto; padding: 0 1rem; max-width: 32rem; }
+  form, fieldset, label { display: grid; gap: 0.5rem; }
+  form { gap: 1rem; }
+  input, select, textarea, button { font: inherit; padding: 0.5rem; min-width: 0; }
+</style>
+<main>
+  <h1>水槽の登録</h1>
+  <form>
+    <label>水槽名<input name="name" maxlength="100" required></label>
+    <label>区分
+      <select name="waterType" required>
+        <option value="">選択してください</option>
+        <option value="freshwater">淡水</option>
+        <option value="saltwater">海水</option>
+      </select>
+    </label>
+    <label>立ち上げ日<input name="startedOn" type="date" required></label>
+    <label>説明（任意）<textarea name="description" maxlength="1000"></textarea></label>
+    <fieldset>
+      <legend>サイズ（cm、任意）</legend>
+      <label>幅<input name="widthCm" type="number" min="0.01" max="99999.99" step="0.01"></label>
+      <label>奥行き<input name="depthCm" type="number" min="0.01" max="99999.99" step="0.01"></label>
+      <label>高さ<input name="heightCm" type="number" min="0.01" max="99999.99" step="0.01"></label>
+    </fieldset>
+    <p>登録した水槽は非公開です。</p>
+    <button type="submit">登録する</button>
+  </form>
+  <p role="status"></p>
+  <a href="/login">ログイン画面へ</a>
+</main>
+<script>
+  const form = document.querySelector('form');
+  const feedback = document.querySelector('[role=status]');
+  const button = form.querySelector('button');
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const { widthCm, depthCm, heightCm, ...draft } = Object.fromEntries(new FormData(form));
+    if ([widthCm, depthCm, heightCm].some(Boolean)) {
+      if (![widthCm, depthCm, heightCm].every(Boolean)) {
+        feedback.textContent = 'サイズを入力する場合は、幅・奥行き・高さをすべて入力してください。';
+        return;
+      }
+      draft.size = { widthCm: Number(widthCm), depthCm: Number(depthCm), heightCm: Number(heightCm) };
+    }
+
+    button.disabled = true;
+    feedback.textContent = '';
+    try {
+      const response = await fetch('/api/tanks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(draft),
+      });
+      if (response.status === 201) {
+        form.reset();
+        feedback.textContent = '水槽を登録しました。';
+      } else if (response.status === 401) {
+        feedback.textContent = '水槽を登録するにはログインしてください。';
+      } else if (response.status === 400) {
+        feedback.textContent = '入力内容を確認してください。';
+      } else {
+        throw new Error('registration unavailable');
+      }
+    } catch {
+      feedback.textContent = '水槽を登録できませんでした。時間をおいて再試行してください。';
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>

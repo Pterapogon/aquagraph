@@ -23,7 +23,7 @@ type Profile struct {
 }
 
 func (p Profile) Read(ctx context.Context, token string) (string, error) {
-	digest, ok := sessionDigest(token)
+	digest, ok := SessionDigest(token)
 	if !ok {
 		return "", ErrSession
 	}
@@ -31,7 +31,7 @@ func (p Profile) Read(ctx context.Context, token string) (string, error) {
 }
 
 func (p Profile) Update(ctx context.Context, token, name string) error {
-	digest, ok := sessionDigest(token)
+	digest, ok := SessionDigest(token)
 	if !ok {
 		return ErrSession
 	}
