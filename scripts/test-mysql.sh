@@ -350,11 +350,15 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   const other = await login("bob@example.com");
   const [tank] = await (await fetch(base + "/api/tanks", { headers: owner })).json();
   const path = base + "/api/tanks/" + tank.id + "/records";
+  const timeline = (headers) => fetch(path, { headers });
+  const empty = await timeline(owner);
+  if (empty.status !== 200 || JSON.stringify(await empty.json()) !== "[]") throw Error("expected an empty timeline");
+  if ((await timeline()).status !== 401 || (await timeline(other)).status !== 404) throw Error("unauthorized timeline access allowed");
   const photo = Buffer.from("UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAEAdQlFKUp3+BiOh/AAA=", "base64");
-  const post = (headers, date = "2026-01-04", bytes = photo) => {
+  const post = (headers, date = "2026-01-04", bytes = photo, comment = "  first growth photo  ") => {
     const body = new FormData();
     body.set("photographedOn", date);
-    body.set("comment", "  first growth photo  ");
+    body.set("comment", comment);
     body.set("photo", new Blob([bytes], { type: "image/webp" }), "photo.webp");
     return fetch(path, { method: "POST", headers, body });
   };
@@ -366,6 +370,15 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   if (created.status !== 201) throw Error("growth record not created");
   const record = await created.json();
   if (!record.id) throw Error("growth record ID missing");
+  const older = await post(owner, "2025-12-31", photo, "older photo");
+  const sameDay = await post(owner, "2026-01-04", photo, "same-day photo");
+  if (older.status !== 201 || sameDay.status !== 201) throw Error("expected additional growth records");
+  const result = await timeline(owner);
+  const entries = await result.json();
+  if (result.status !== 200 || entries.map((entry) => entry.comment).join(",") !== "same-day photo,first growth photo,older photo" ||
+      entries[1].id !== record.id || entries[2].photographedOn !== "2025-12-31") {
+    throw Error("growth timeline must be sorted by date then newest entry");
+  }
   const photoPath = path + "/" + record.id + "/photo";
   const readPhoto = (headers, method = "GET") => fetch(photoPath, { headers, method });
   if ((await readPhoto()).status !== 401) throw Error("anonymous photo access allowed");
@@ -386,7 +399,7 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   const mismatched = await fetch(base + "/api/tanks/9223372036854775807/records/" + record.id + "/photo", { headers: owner });
   if (mismatched.status !== 404) throw Error("record under the wrong tank returned photo");
   const removedTank = await fetch(base + "/api/tanks/" + tank.id, { method: "DELETE", headers: owner });
-  if (removedTank.status !== 204 || (await readPhoto(owner)).status !== 404) throw Error("photo of deleted tank remained visible");
+  if (removedTank.status !== 204 || (await readPhoto(owner)).status !== 404 || (await timeline(owner)).status !== 404) throw Error("photo of deleted tank remained visible");
 '
 photo_key=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE"' <<'SQL'
 SELECT growth_records.photo_key
@@ -396,4 +409,4 @@ WHERE tanks.name = 'Planted' AND photographed_on = '2026-01-04'
 SQL
 )
 test -n "$photo_key"
-docker run --rm --user 65532:65532 --volume "${project}_growth-photos:/photos:ro" alpine:3.23   sh -ec 'test -s "/photos/$1"; test "$(find /photos -type f | wc -l)" -eq 1' -- "$photo_key"
+docker run --rm --user 65532:65532 --volume "${project}_growth-photos:/photos:ro" alpine:3.23   sh -ec 'test -s "/photos/$1"; test "$(find /photos -type f | wc -l)" -eq 3' -- "$photo_key"

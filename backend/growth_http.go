@@ -78,3 +78,25 @@ func writeGrowthPostError(w http.ResponseWriter, r *http.Request, err error) {
 		http.Error(w, "growth record posting unavailable", http.StatusServiceUnavailable)
 	}
 }
+
+func ownGrowthTimelineHandler(reader growth.OwnTimelineReader) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		digest, tankID, ok := tankOwnerTarget(w, r)
+		if !ok {
+			return
+		}
+		entries, err := reader.ListOwnedRecords(r.Context(), digest, tankID)
+		switch {
+		case errors.Is(err, account.ErrSession):
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+		case errors.Is(err, tank.ErrNotFound):
+			http.NotFound(w, r)
+		case err != nil:
+			http.Error(w, "growth timeline unavailable", http.StatusServiceUnavailable)
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(entries)
+		}
+	}
+}

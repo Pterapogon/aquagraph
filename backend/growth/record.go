@@ -39,3 +39,13 @@ func (p Posting) Post(ctx context.Context, digest [32]byte, tankID int64, photog
 	}
 	return p.Records.CreateOwnedRecord(ctx, digest, tankID, RecordDraft{PhotographedOn: photographedOn, Comment: comment, Photo: image})
 }
+
+type Entry struct {
+	ID             int64  `json:"id,string"`
+	PhotographedOn string `json:"photographedOn"`
+	Comment        string `json:"comment"`
+}
+
+type OwnTimelineReader interface {
+	ListOwnedRecords(ctx context.Context, digest [32]byte, tankID int64) ([]Entry, error)
+}
