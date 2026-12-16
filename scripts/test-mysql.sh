@@ -18,17 +18,17 @@ trap cleanup EXIT
 compose up -d --wait mysql
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '7'
+printf '%s\n' "$version" | grep -qx '8'
 
 compose rm -sf mysql
 compose up -d --wait mysql
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '7'
+printf '%s\n' "$version" | grep -qx '8'
 
 compose run --rm -T migrate down 1
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '7'
+printf '%s\n' "$version" | grep -qx '8'
 
 compose up --build -d backend
 compose run --build --rm -T --no-deps frontend node -e '
@@ -333,3 +333,44 @@ WHERE history.action = 'removed' AND item.id IS NULL
 SQL
 )
 test "$removed" = 1
+
+compose run --rm -T --no-deps frontend node --input-type=module -e '
+  const base = "http://backend:8080";
+  const login = async (email) => {
+    const response = await fetch(base + "/api/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password: "test-only-password" }),
+    });
+    const cookie = response.headers.get("set-cookie")?.split(";")[0];
+    if (response.status !== 204 || !cookie) throw Error("expected a session");
+    return { Cookie: cookie };
+  };
+  const owner = await login("alice@example.com");
+  const other = await login("bob@example.com");
+  const [tank] = await (await fetch(base + "/api/tanks", { headers: owner })).json();
+  const path = base + "/api/tanks/" + tank.id + "/records";
+  const photo = Buffer.from("UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAEAdQlFKUp3+BiOh/AAA=", "base64");
+  const post = (headers, date = "2026-01-04", bytes = photo) => {
+    const body = new FormData();
+    body.set("photographedOn", date);
+    body.set("comment", "  first growth photo  ");
+    body.set("photo", new Blob([bytes], { type: "image/webp" }), "photo.webp");
+    return fetch(path, { method: "POST", headers, body });
+  };
+  if ((await post()).status !== 401 || (await post(other)).status !== 404) throw Error("unauthorized growth post accepted");
+  if ((await post(owner, "2026-02-30")).status !== 400 || (await post(owner, "2026-01-04", Buffer.from("bad"))).status !== 400) {
+    throw Error("invalid growth record accepted");
+  }
+  const created = await post(owner);
+  if (created.status !== 201 || !(await created.json()).id) throw Error("growth record not created");
+'
+photo_key=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE"' <<'SQL'
+SELECT growth_records.photo_key
+FROM growth_records JOIN tanks ON tanks.id = growth_records.tank_id
+WHERE tanks.name = 'Planted' AND photographed_on = '2026-01-04'
+  AND comment = 'first growth photo' AND photo_content_type = 'image/png';
+SQL
+)
+test -n "$photo_key"
+docker run --rm --user 65532:65532 --volume "${project}_growth-photos:/photos:ro" alpine:3.23   sh -ec 'test -s "/photos/$1"; test "$(find /photos -type f | wc -l)" -eq 1' -- "$photo_key"
