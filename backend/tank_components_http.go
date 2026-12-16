@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -41,14 +42,14 @@ func componentAdditionHandler(addition tank.ComponentAddition) http.HandlerFunc 
 	}
 }
 
-func ownComponentsHandler(reader tank.OwnComponentsReader) http.HandlerFunc {
+func tankComponentsHandler(list func(context.Context, [32]byte, int64) ([]tank.Component, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		digest, tankID, ok := tankOwnerTarget(w, r)
 		if !ok {
 			return
 		}
-		items, err := reader.ListOwnedComponents(r.Context(), digest, tankID)
+		items, err := list(r.Context(), digest, tankID)
 		switch {
 		case errors.Is(err, account.ErrSession):
 			http.Error(w, "valid session required", http.StatusUnauthorized)

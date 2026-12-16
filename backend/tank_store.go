@@ -32,12 +32,17 @@ func (s tankStore) CreatePrivate(ctx context.Context, digest [32]byte, draft tan
 	return result.LastInsertId()
 }
 
+const (
+	ownedTankScope  = "tanks.owner_id = account_sessions.account_id"
+	publicTankScope = "tanks.visibility = 'public'"
+)
+
 func (s tankStore) ListOwned(ctx context.Context, digest [32]byte) ([]tank.Summary, error) {
-	return s.listTanks(ctx, digest, "tanks.owner_id = account_sessions.account_id")
+	return s.listTanks(ctx, digest, ownedTankScope)
 }
 
 func (s tankStore) ListPublic(ctx context.Context, digest [32]byte) ([]tank.Summary, error) {
-	return s.listTanks(ctx, digest, "tanks.visibility = 'public'")
+	return s.listTanks(ctx, digest, publicTankScope)
 }
 
 // scope is a fixed SQL predicate supplied by the repository methods.
@@ -77,6 +82,14 @@ func (s tankStore) listTanks(ctx context.Context, digest [32]byte, scope string)
 }
 
 func (s tankStore) FindOwned(ctx context.Context, digest [32]byte, id int64) (tank.Detail, error) {
+	return s.findTank(ctx, digest, id, ownedTankScope)
+}
+
+func (s tankStore) FindPublic(ctx context.Context, digest [32]byte, id int64) (tank.Detail, error) {
+	return s.findTank(ctx, digest, id, publicTankScope)
+}
+
+func (s tankStore) findTank(ctx context.Context, digest [32]byte, id int64, scope string) (tank.Detail, error) {
 	var detail tank.Detail
 	var tankID sql.NullInt64
 	var width, depth, height sql.NullFloat64
@@ -86,7 +99,7 @@ func (s tankStore) FindOwned(ctx context.Context, digest [32]byte, id int64) (ta
 		       COALESCE(DATE_FORMAT(tanks.started_on, '%Y-%m-%d'), ''),
 		       tanks.width_cm, tanks.depth_cm, tanks.height_cm
 		FROM account_sessions
-		LEFT JOIN tanks ON tanks.owner_id = account_sessions.account_id AND tanks.id = ? AND tanks.deleted_at IS NULL
+		LEFT JOIN tanks ON tanks.id = ? AND tanks.deleted_at IS NULL AND `+scope+`
 		WHERE account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
 	`, id, digest[:]).Scan(
 		&tankID, &detail.Name, &detail.WaterType, &detail.Visibility,

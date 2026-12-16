@@ -40,8 +40,8 @@
       const list = document.querySelector('ul');
       for (const tank of tanks) {
         const item = document.createElement('li');
-        const name = document.createElement(publicList ? 'span' : 'a');
-        if (!publicList) name.href = '/tanks/' + encodeURIComponent(tank.id);
+        const name = document.createElement('a');
+        name.href = (publicList ? '/tanks/public/' : '/tanks/') + encodeURIComponent(tank.id);
         name.textContent = tank.name;
         const type = tank.waterType === 'freshwater' ? '淡水' : '海水';
         const visibility = tank.visibility === 'public' ? '公開' : '非公開';

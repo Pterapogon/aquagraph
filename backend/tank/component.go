@@ -52,10 +52,6 @@ type Component struct {
 	ComponentDraft
 }
 
-type OwnComponentsReader interface {
-	ListOwnedComponents(ctx context.Context, digest [32]byte, tankID int64) ([]Component, error)
-}
-
 type OwnComponentEditor interface {
 	UpdateOwnedComponent(ctx context.Context, digest [32]byte, tankID, componentID int64, draft ComponentDraft) error
 }
