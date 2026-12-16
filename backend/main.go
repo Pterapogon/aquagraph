@@ -50,6 +50,7 @@ func main() {
 	mux.Handle("PUT /api/tanks/{tankId}/visibility", protection.Handler(tankVisibilityHandler(tank.VisibilityChange{Tanks: tankStore{db: db}})))
 	mux.Handle("DELETE /api/tanks/{tankId}", protection.Handler(tankDeleteHandler(tankStore{db: db})))
 	mux.Handle("POST /api/tanks/{tankId}/components", protection.Handler(componentAdditionHandler(tank.ComponentAddition{Tanks: tankStore{db: db}})))
+	mux.Handle("GET /api/tanks/{tankId}/components", ownComponentsHandler(tankStore{db: db}))
 
 	server := &http.Server{
 		Addr:              ":8080",
