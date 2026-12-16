@@ -114,3 +114,44 @@ func (s growthStore) findReadablePhoto(ctx context.Context, digest [32]byte, tan
 	}
 	return growthPhotoReference{key: key.String, contentType: contentType.String}, nil
 }
+
+func (s growthStore) ListOwnedRecords(ctx context.Context, digest [32]byte, tankID int64) ([]growth.Entry, error) {
+	rows, err := s.tanks.db.QueryContext(ctx, `
+		SELECT tanks.id, records.id, COALESCE(DATE_FORMAT(records.photographed_on, '%Y-%m-%d'), ''),
+		       COALESCE(records.comment, '')
+		FROM account_sessions AS session_row
+		LEFT JOIN tanks ON tanks.id = ? AND tanks.owner_id = session_row.account_id AND tanks.deleted_at IS NULL
+		LEFT JOIN growth_records AS records ON records.tank_id = tanks.id
+		WHERE session_row.token_digest = ? AND session_row.expires_at > UTC_TIMESTAMP(6)
+		ORDER BY records.photographed_on DESC, records.id DESC
+	`, tankID, digest[:])
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	entries := make([]growth.Entry, 0)
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		return nil, account.ErrSession
+	}
+	for {
+		var foundTank, recordID sql.NullInt64
+		var entry growth.Entry
+		if err := rows.Scan(&foundTank, &recordID, &entry.PhotographedOn, &entry.Comment); err != nil {
+			return nil, err
+		}
+		if !foundTank.Valid {
+			return nil, tank.ErrNotFound
+		}
+		if recordID.Valid {
+			entry.ID = recordID.Int64
+			entries = append(entries, entry)
+		}
+		if !rows.Next() {
+			return entries, rows.Err()
+		}
+	}
+}

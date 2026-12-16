@@ -5,6 +5,10 @@
 <title>水槽の詳細 · aquagraph</title>
 <style>
   body { font: 1rem/1.5 system-ui, sans-serif; margin: 3rem auto; padding: 0 1rem; max-width: 32rem; overflow-wrap: anywhere; }
+  #growth-entries { list-style: none; padding: 0; }
+  #growth-entries li { margin-bottom: 1.5rem; }
+  #growth-entries img { display: block; max-width: 100%; max-height: 32rem; }
+  #growth-entries p { white-space: pre-wrap; }
   dt { font-weight: bold; margin-top: 0.75rem; }
   dd { margin-left: 0; white-space: pre-wrap; }
 </style>
@@ -30,6 +34,11 @@
     <a id="component-history">構成変更履歴を見る</a>
     <p id="component-status" role="status">読み込み中です。</p>
     <div id="component-groups"></div>
+  </section>
+  <section id="growth-timeline" hidden>
+    <h2>成長記録</h2>
+    <p id="growth-status" role="status">読み込み中です。</p>
+    <ol id="growth-entries"></ol>
   </section>
   <button type="button" id="delete-tank" hidden>水槽を削除する</button>
 </main>
@@ -144,6 +153,46 @@
     }
   }
 
+  async function loadGrowthTimeline() {
+    const status = document.querySelector('#growth-status');
+    const endpoint = '/api' + location.pathname + '/records';
+    try {
+      const response = await fetch(endpoint);
+      if (response.status === 401) {
+        status.textContent = '成長記録を見るにはログインしてください。';
+        document.querySelector('#login-link').hidden = false;
+        return;
+      }
+      if (response.status === 404) {
+        status.textContent = '水槽が見つかりません。';
+        return;
+      }
+      if (!response.ok) throw new Error('growth timeline unavailable');
+      const records = await response.json();
+      const list = document.querySelector('#growth-entries');
+      for (const record of records) {
+        const item = document.createElement('li');
+        const date = document.createElement('time');
+        date.dateTime = record.photographedOn;
+        date.textContent = record.photographedOn;
+        const photo = document.createElement('img');
+        photo.loading = 'lazy';
+        photo.alt = record.photographedOn + 'に撮影した水槽';
+        photo.src = endpoint + '/' + encodeURIComponent(record.id) + '/photo';
+        item.append(date, photo);
+        if (record.comment) {
+          const comment = document.createElement('p');
+          comment.textContent = record.comment;
+          item.append(comment);
+        }
+        list.append(item);
+      }
+      status.textContent = records.length === 0 ? '成長記録はまだありません。' : '';
+    } catch {
+      status.textContent = '成長記録を読み込めませんでした。';
+    }
+  }
+
   async function loadTank() {
     try {
       const response = await fetch('/api' + location.pathname);
@@ -176,6 +225,8 @@
       const growthLink = document.querySelector('#add-growth-record');
       growthLink.href = location.pathname + '/records/new';
       growthLink.hidden = false;
+      document.querySelector('#growth-timeline').hidden = false;
+      loadGrowthTimeline();
       document.querySelector('#component-history').href = location.pathname + '/component-history';
       document.querySelector('#components').hidden = false;
       loadComponents();
