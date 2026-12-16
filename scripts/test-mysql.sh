@@ -363,7 +363,30 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
     throw Error("invalid growth record accepted");
   }
   const created = await post(owner);
-  if (created.status !== 201 || !(await created.json()).id) throw Error("growth record not created");
+  if (created.status !== 201) throw Error("growth record not created");
+  const record = await created.json();
+  if (!record.id) throw Error("growth record ID missing");
+  const photoPath = path + "/" + record.id + "/photo";
+  const readPhoto = (headers, method = "GET") => fetch(photoPath, { headers, method });
+  if ((await readPhoto()).status !== 401) throw Error("anonymous photo access allowed");
+  const sharedPhoto = await readPhoto(other);
+  if (sharedPhoto.status !== 200 || sharedPhoto.headers.get("content-type") !== "image/png" ||
+      !sharedPhoto.headers.get("cache-control")?.includes("no-store") ||
+      Buffer.from(await sharedPhoto.arrayBuffer()).subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") {
+    throw Error("expected PNG bytes and correct headers for a public photo");
+  }
+  const head = await readPhoto(owner, "HEAD");
+  if (head.status !== 200 || (await head.arrayBuffer()).byteLength !== 0) throw Error("photo HEAD check failed");
+  const visibility = await fetch(base + "/api/tanks/" + tank.id + "/visibility", {
+    method: "PUT", headers: { ...owner, "Content-Type": "application/json" }, body: JSON.stringify({ visibility: "private" }),
+  });
+  if (visibility.status !== 204 || (await readPhoto(other)).status !== 404 || (await readPhoto(owner)).status !== 200) {
+    throw Error("non-owners should lose access when the tank is made private");
+  }
+  const mismatched = await fetch(base + "/api/tanks/9223372036854775807/records/" + record.id + "/photo", { headers: owner });
+  if (mismatched.status !== 404) throw Error("record under the wrong tank returned photo");
+  const removedTank = await fetch(base + "/api/tanks/" + tank.id, { method: "DELETE", headers: owner });
+  if (removedTank.status !== 204 || (await readPhoto(owner)).status !== 404) throw Error("photo of deleted tank remained visible");
 '
 photo_key=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE"' <<'SQL'
 SELECT growth_records.photo_key

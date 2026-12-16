@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 
+	"github.com/Pterapogon/aquagraph/backend/account"
 	"github.com/Pterapogon/aquagraph/backend/growth"
 	"github.com/Pterapogon/aquagraph/backend/tank"
 )
@@ -84,4 +86,31 @@ func (s growthStore) CreateOwnedRecord(ctx context.Context, digest [32]byte, tan
 		return 0, err
 	}
 	return id, nil
+}
+
+type growthPhotoReference struct {
+	key         string
+	contentType string
+}
+
+func (s growthStore) findReadablePhoto(ctx context.Context, digest [32]byte, tankID, recordID int64) (growthPhotoReference, error) {
+	var key, contentType sql.NullString
+	err := s.tanks.db.QueryRowContext(ctx, `
+		SELECT records.photo_key, records.photo_content_type
+		FROM account_sessions AS session_row
+		LEFT JOIN tanks ON tanks.id = ? AND tanks.deleted_at IS NULL
+		  AND (tanks.owner_id = session_row.account_id OR tanks.visibility = 'public')
+		LEFT JOIN growth_records AS records ON records.id = ? AND records.tank_id = tanks.id
+		WHERE session_row.token_digest = ? AND session_row.expires_at > UTC_TIMESTAMP(6)
+	`, tankID, recordID, digest[:]).Scan(&key, &contentType)
+	if err == sql.ErrNoRows {
+		return growthPhotoReference{}, account.ErrSession
+	}
+	if err != nil {
+		return growthPhotoReference{}, err
+	}
+	if !key.Valid {
+		return growthPhotoReference{}, tank.ErrNotFound
+	}
+	return growthPhotoReference{key: key.String, contentType: contentType.String}, nil
 }

@@ -58,6 +58,7 @@ func main() {
 	owner := tankStore{db: db}
 	records := growthStore{tanks: owner, photoDirectory: "/var/lib/aquagraph/photos"}
 	mux.Handle("POST /api/tanks/{tankId}/records", protection.Handler(growthPostHandler(owner, growth.Posting{Records: records})))
+	mux.Handle("GET /api/tanks/{tankId}/records/{recordId}/photo", growthPhotoHandler(records))
 
 	server := &http.Server{
 		Addr:              ":8080",
