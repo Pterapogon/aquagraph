@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -80,14 +81,14 @@ func writeGrowthPostError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func ownGrowthTimelineHandler(reader growth.OwnTimelineReader) http.HandlerFunc {
+func growthTimelineHandler(list func(context.Context, [32]byte, int64) ([]growth.Entry, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		digest, tankID, ok := tankOwnerTarget(w, r)
 		if !ok {
 			return
 		}
-		entries, err := reader.ListOwnedRecords(r.Context(), digest, tankID)
+		entries, err := list(r.Context(), digest, tankID)
 		switch {
 		case errors.Is(err, account.ErrSession):
 			http.Error(w, "valid session required", http.StatusUnauthorized)

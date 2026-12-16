@@ -164,7 +164,8 @@
 
   async function loadGrowthTimeline() {
     const status = document.querySelector('#growth-status');
-    const endpoint = '/api' + location.pathname + '/records';
+    const endpoint = detailEndpoint + '/records';
+    const tankId = location.pathname.split('/').at(-1);
     try {
       const response = await fetch(endpoint);
       if (response.status === 401) {
@@ -187,39 +188,41 @@
         const photo = document.createElement('img');
         photo.loading = 'lazy';
         photo.alt = record.photographedOn + 'に撮影した水槽';
-        photo.src = endpoint + '/' + encodeURIComponent(record.id) + '/photo';
+        photo.src = '/api/tanks/' + encodeURIComponent(tankId) + '/records/' + encodeURIComponent(record.id) + '/photo';
         item.append(date, photo);
         if (record.comment) {
           const comment = document.createElement('p');
           comment.textContent = record.comment;
           item.append(comment);
         }
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.textContent = '記録を削除する';
-        remove.addEventListener('click', async () => {
-          if (!confirm('この成長記録を削除しますか？')) return;
-          remove.disabled = true;
-          try {
-            const response = await fetch(endpoint + '/' + encodeURIComponent(record.id), { method: 'DELETE' });
-            if (response.status === 204) {
-              item.remove();
-              status.textContent = list.children.length === 0 ? '成長記録はまだありません。' : '成長記録を削除しました。';
-            } else if (response.status === 401) {
-              status.textContent = '削除するにはログインしてください。';
-              document.querySelector('#login-link').hidden = false;
-            } else if (response.status === 404) {
-              status.textContent = '成長記録が見つかりません。ページを再読み込みしてください。';
-            } else {
-              throw new Error('growth record deletion unavailable');
+        if (!publicView) {
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.textContent = '記録を削除する';
+          remove.addEventListener('click', async () => {
+            if (!confirm('この成長記録を削除しますか？')) return;
+            remove.disabled = true;
+            try {
+              const response = await fetch(endpoint + '/' + encodeURIComponent(record.id), { method: 'DELETE' });
+              if (response.status === 204) {
+                item.remove();
+                status.textContent = list.children.length === 0 ? '成長記録はまだありません。' : '成長記録を削除しました。';
+              } else if (response.status === 401) {
+                status.textContent = '削除するにはログインしてください。';
+                document.querySelector('#login-link').hidden = false;
+              } else if (response.status === 404) {
+                status.textContent = '成長記録が見つかりません。ページを再読み込みしてください。';
+              } else {
+                throw new Error('growth record deletion unavailable');
+              }
+            } catch {
+              status.textContent = '成長記録を削除できませんでした。';
+            } finally {
+              remove.disabled = false;
             }
-          } catch {
-            status.textContent = '成長記録を削除できませんでした。';
-          } finally {
-            remove.disabled = false;
-          }
-        });
-        item.append(remove);
+          });
+          item.append(remove);
+        }
         list.append(item);
       }
       status.textContent = records.length === 0 ? '成長記録はまだありません。' : '';
@@ -263,13 +266,13 @@
         const growthLink = document.querySelector('#add-growth-record');
         growthLink.href = location.pathname + '/records/new';
         growthLink.hidden = false;
-        document.querySelector('#growth-timeline').hidden = false;
-        loadGrowthTimeline();
         document.querySelector('#component-history').href = location.pathname + '/component-history';
         deleteButton.hidden = false;
       }
       document.querySelector('#components').hidden = false;
       loadComponents();
+      document.querySelector('#growth-timeline').hidden = false;
+      loadGrowthTimeline();
       feedback.textContent = '';
     } catch {
       feedback.textContent = '水槽の詳細を読み込めませんでした。';
