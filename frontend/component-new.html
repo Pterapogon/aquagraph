@@ -7,12 +7,13 @@
   body { font: 1rem/1.5 system-ui, sans-serif; margin: 3rem auto; padding: 0 1rem; max-width: 32rem; }
   form, label { display: grid; gap: 0.5rem; }
   form { gap: 1rem; }
+  form[hidden] { display: none; }
   input, select, textarea, button { font: inherit; padding: 0.5rem; }
 </style>
 <main>
   <a href="/tanks" id="back">水槽詳細へ戻る</a>
   <h1>構成項目の追加</h1>
-  <form>
+  <form hidden>
     <label>カテゴリ
       <select name="category" required>
         <option value="">選択してください</option>
@@ -31,22 +32,66 @@
   <a href="/login" id="login" hidden>ログイン画面へ</a>
 </main>
 <script>
-  const endpoint = '/api' + location.pathname.slice(0, -4);
-  document.querySelector('#back').href = location.pathname.split('/components/')[0];
+  const tankPath = location.pathname.split('/components/')[0];
+  const editing = location.pathname.endsWith('/edit');
+  const componentId = editing ? location.pathname.split('/').at(-2) : '';
+  const collection = '/api' + tankPath + '/components';
+  const endpoint = editing ? collection + '/' + componentId : collection;
+  document.querySelector('#back').href = tankPath;
   const form = document.querySelector('form');
   const button = form.querySelector('button');
   const feedback = document.querySelector('[role=status]');
+
+  async function loadForm() {
+    if (!editing) {
+      form.hidden = false;
+      return;
+    }
+    document.title = '構成項目の編集 · aquagraph';
+    document.querySelector('h1').textContent = '構成項目の編集';
+    button.textContent = '保存する';
+    feedback.textContent = '読み込み中です。';
+    try {
+      const response = await fetch(collection);
+      if (response.status === 401) {
+        feedback.textContent = '構成項目を編集するにはログインしてください。';
+        document.querySelector('#login').hidden = false;
+        return;
+      }
+      if (response.status === 404) {
+        feedback.textContent = '水槽が見つかりません。';
+        return;
+      }
+      if (!response.ok) throw new Error('component list unavailable');
+      const item = (await response.json()).find((component) => component.id === componentId);
+      if (!item) {
+        feedback.textContent = '構成項目が見つかりません。';
+        return;
+      }
+      for (const name of ['category', 'name', 'memo']) {
+        form.elements.namedItem(name).value = item[name];
+      }
+      feedback.textContent = '';
+      form.hidden = false;
+    } catch {
+      feedback.textContent = '構成項目を読み込めませんでした。';
+    }
+  }
+  loadForm();
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     button.disabled = true;
     try {
       const response = await fetch(endpoint, {
-        method: 'POST',
+        method: editing ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(Object.fromEntries(new FormData(form))),
       });
       switch (response.status) {
+        case 204:
+          feedback.textContent = '構成項目を保存しました。';
+          break;
         case 201:
           form.reset();
           feedback.textContent = '構成項目を追加しました。';
@@ -55,7 +100,7 @@
           feedback.textContent = '入力内容を確認してください。';
           break;
         case 401:
-          feedback.textContent = '構成項目を追加するにはログインしてください。';
+          feedback.textContent = '構成項目を操作するにはログインしてください。';
           document.querySelector('#login').hidden = false;
           break;
         case 404:
@@ -65,7 +110,7 @@
           throw new Error('addition unavailable');
       }
     } catch {
-      feedback.textContent = '構成項目を追加できませんでした。';
+      feedback.textContent = '構成項目を保存できませんでした。';
     } finally {
       button.disabled = false;
     }

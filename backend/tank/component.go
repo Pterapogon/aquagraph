@@ -25,17 +25,25 @@ type ComponentAddition struct {
 }
 
 func (a ComponentAddition) Add(ctx context.Context, digest [32]byte, tankID int64, draft ComponentDraft) (int64, error) {
+	draft, err := draft.validated()
+	if err != nil {
+		return 0, err
+	}
+	return a.Tanks.AddOwnedComponent(ctx, digest, tankID, draft)
+}
+
+func (draft ComponentDraft) validated() (ComponentDraft, error) {
 	draft.Name = strings.TrimSpace(draft.Name)
 	draft.Memo = strings.TrimSpace(draft.Memo)
 	if draft.Name == "" || utf8.RuneCountInString(draft.Name) > 100 ||
 		strings.ContainsFunc(draft.Name, unicode.IsControl) || utf8.RuneCountInString(draft.Memo) > 1000 {
-		return 0, ErrInvalidComponent
+		return ComponentDraft{}, ErrInvalidComponent
 	}
 	switch draft.Category {
 	case "equipment", "livestock", "plant", "coral", "hardscape":
-		return a.Tanks.AddOwnedComponent(ctx, digest, tankID, draft)
+		return draft, nil
 	default:
-		return 0, ErrInvalidComponent
+		return ComponentDraft{}, ErrInvalidComponent
 	}
 }
 
@@ -46,4 +54,20 @@ type Component struct {
 
 type OwnComponentsReader interface {
 	ListOwnedComponents(ctx context.Context, digest [32]byte, tankID int64) ([]Component, error)
+}
+
+type OwnComponentEditor interface {
+	UpdateOwnedComponent(ctx context.Context, digest [32]byte, tankID, componentID int64, draft ComponentDraft) error
+}
+
+type ComponentEditing struct {
+	Tanks OwnComponentEditor
+}
+
+func (e ComponentEditing) Update(ctx context.Context, digest [32]byte, tankID, componentID int64, draft ComponentDraft) error {
+	draft, err := draft.validated()
+	if err != nil {
+		return err
+	}
+	return e.Tanks.UpdateOwnedComponent(ctx, digest, tankID, componentID, draft)
 }

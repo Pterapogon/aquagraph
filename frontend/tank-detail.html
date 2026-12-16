@@ -128,6 +128,10 @@
             memo.textContent = item.memo;
             entry.append(memo);
           }
+          const edit = document.createElement('a');
+          edit.href = location.pathname + '/components/' + encodeURIComponent(item.id) + '/edit';
+          edit.textContent = '編集する';
+          entry.append(' ', edit);
           list.append(entry);
         }
         groups.append(heading, list);
