@@ -14,13 +14,16 @@ const tankDetailPage = readFileSync(new URL('./tank-detail.html', import.meta.ur
 
 const componentFormPage = readFileSync(new URL('./component-new.html', import.meta.url));
 
+const componentHistoryPage = readFileSync(new URL('./component-history.html', import.meta.url));
+
 export function createFrontendServer() {
   return createServer((request, response) => {
     const path = request.url ?? '';
     const page = pages.get(path)
       ?? (/^\/tanks\/[1-9][0-9]*$/.test(path) ? tankDetailPage : undefined)
       ?? (/^\/tanks\/[1-9][0-9]*\/edit$/.test(path) ? tankFormPage : undefined)
-      ?? (/^\/tanks\/[1-9][0-9]*\/components\/(?:new|[1-9][0-9]*\/edit)$/.test(path) ? componentFormPage : undefined);
+      ?? (/^\/tanks\/[1-9][0-9]*\/components\/(?:new|[1-9][0-9]*\/edit)$/.test(path) ? componentFormPage : undefined)
+      ?? (/^\/tanks\/[1-9][0-9]*\/component-history$/.test(path) ? componentHistoryPage : undefined);
     if (request.url !== '/healthz' && !page) {
       response.writeHead(404).end();
       return;

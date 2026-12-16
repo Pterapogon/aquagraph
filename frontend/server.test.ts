@@ -61,6 +61,10 @@ test('serves the health endpoint and rejects unsupported requests', async (conte
   assert.ok(componentEditPage.includes('構成項目の編集'));
   assert.ok(componentEditPage.includes('構成項目を削除する'));
 
+  const history = await fetch(new URL('/tanks/42/component-history', url));
+  assert.equal(history.status, 200);
+  assert.ok((await history.text()).includes('構成変更履歴'));
+
   const missing = await fetch(new URL('/missing', url));
   assert.equal(missing.status, 404);
 

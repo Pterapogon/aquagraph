@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>構成変更履歴 · aquagraph</title>
+<style>
+  body { font: 1rem/1.5 system-ui, sans-serif; margin: 3rem auto; padding: 0 1rem; max-width: 32rem; }
+  ol { list-style: none; padding: 0; }
+  li { border-top: 1px solid #ccc; padding: 0.75rem 0; overflow-wrap: anywhere; }
+  li p { white-space: pre-wrap; }
+</style>
+<main>
+  <a href="/tanks" id="back">水槽詳細へ戻る</a>
+  <h1>構成変更履歴</h1>
+  <p role="status">読み込み中です。</p>
+  <a href="/login" id="login-link" hidden>ログイン画面へ</a>
+  <ol></ol>
+</main>
+<script>
+  const feedback = document.querySelector('[role=status]');
+  document.querySelector('#back').href = location.pathname.replace(/\/component-history$/, '');
+  const actions = { added: '追加', updated: '編集', removed: '削除' };
+  const categories = { equipment: '機材', livestock: '生体', plant: '水草', coral: 'サンゴ', hardscape: 'レイアウト素材' };
+  const dateFormat = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tokyo' });
+
+  function appendSnapshot(entry, label, snapshot) {
+    if (!snapshot) return;
+    const content = document.createElement('p');
+    const memo = snapshot.memo ? '\n' + snapshot.memo : '';
+    content.textContent = label + '　' + categories[snapshot.category] + ' · ' + snapshot.name + memo;
+    entry.append(content);
+  }
+  async function loadHistory() {
+    try {
+      const response = await fetch('/api' + location.pathname);
+      if (response.status === 401) {
+        feedback.textContent = '履歴を見るにはログインしてください。';
+        document.querySelector('#login-link').hidden = false;
+        return;
+      }
+      if (response.status === 404) {
+        feedback.textContent = '水槽が見つかりません。';
+        return;
+      }
+      if (!response.ok) throw new Error('history unavailable');
+      const history = await response.json();
+      const list = document.querySelector('ol');
+      for (const change of history) {
+        const entry = document.createElement('li');
+        const heading = document.createElement('strong');
+        heading.textContent = actions[change.action] + ' · ' + dateFormat.format(new Date(change.changedAt));
+        entry.append(heading);
+        appendSnapshot(entry, '変更前', change.before);
+        appendSnapshot(entry, '変更後', change.after);
+        list.append(entry);
+      }
+      feedback.textContent = history.length === 0 ? '構成変更履歴はまだありません。' : '';
+    } catch {
+      feedback.textContent = '構成変更履歴を読み込めませんでした。';
+    }
+  }
+  loadHistory();
+</script>

@@ -120,3 +120,25 @@ func componentDeleteHandler(deleter tank.OwnComponentDeleter) http.HandlerFunc {
 		}
 	}
 }
+
+func ownComponentHistoryHandler(reader tank.OwnComponentHistoryReader) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		digest, tankID, ok := tankOwnerTarget(w, r)
+		if !ok {
+			return
+		}
+		history, err := reader.ListOwnedComponentChanges(r.Context(), digest, tankID)
+		switch {
+		case errors.Is(err, account.ErrSession):
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+		case errors.Is(err, tank.ErrNotFound):
+			http.NotFound(w, r)
+		case err != nil:
+			http.Error(w, "component history unavailable", http.StatusServiceUnavailable)
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(history)
+		}
+	}
+}
