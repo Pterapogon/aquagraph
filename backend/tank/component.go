@@ -71,3 +71,7 @@ func (e ComponentEditing) Update(ctx context.Context, digest [32]byte, tankID, c
 	}
 	return e.Tanks.UpdateOwnedComponent(ctx, digest, tankID, componentID, draft)
 }
+
+type OwnComponentDeleter interface {
+	DeleteOwnedComponent(ctx context.Context, digest [32]byte, tankID, componentID int64) error
+}

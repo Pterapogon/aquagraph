@@ -94,3 +94,29 @@ func componentEditHandler(editing tank.ComponentEditing) http.HandlerFunc {
 		}
 	}
 }
+
+func componentDeleteHandler(deleter tank.OwnComponentDeleter) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		digest, tankID, ok := tankOwnerTarget(w, r)
+		if !ok {
+			return
+		}
+		componentID, err := strconv.ParseInt(r.PathValue("componentId"), 10, 64)
+		if err != nil || componentID < 1 {
+			http.NotFound(w, r)
+			return
+		}
+		err = deleter.DeleteOwnedComponent(r.Context(), digest, tankID, componentID)
+		switch {
+		case errors.Is(err, account.ErrSession):
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+		case errors.Is(err, tank.ErrNotFound):
+			http.NotFound(w, r)
+		case err != nil:
+			http.Error(w, "component removal unavailable", http.StatusServiceUnavailable)
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}
+}
