@@ -59,6 +59,7 @@ func main() {
 	records := growthStore{tanks: owner, photoDirectory: "/var/lib/aquagraph/photos"}
 	mux.Handle("POST /api/tanks/{tankId}/records", protection.Handler(growthPostHandler(owner, growth.Posting{Records: records})))
 	mux.Handle("GET /api/tanks/{tankId}/records", ownGrowthTimelineHandler(records))
+	mux.Handle("DELETE /api/tanks/{tankId}/records/{recordId}", protection.Handler(growthDeleteHandler(records)))
 	mux.Handle("GET /api/tanks/{tankId}/records/{recordId}/photo", growthPhotoHandler(records))
 
 	server := &http.Server{

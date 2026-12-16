@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/Pterapogon/aquagraph/backend/account"
 	"github.com/Pterapogon/aquagraph/backend/growth"
@@ -97,6 +98,32 @@ func ownGrowthTimelineHandler(reader growth.OwnTimelineReader) http.HandlerFunc 
 		default:
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(entries)
+		}
+	}
+}
+
+func growthDeleteHandler(store growthStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		digest, tankID, ok := tankOwnerTarget(w, r)
+		if !ok {
+			return
+		}
+		recordID, err := strconv.ParseInt(r.PathValue("recordId"), 10, 64)
+		if err != nil || recordID < 1 {
+			http.NotFound(w, r)
+			return
+		}
+		err = store.deleteOwnedRecord(r.Context(), digest, tankID, recordID)
+		switch {
+		case errors.Is(err, account.ErrSession):
+			http.Error(w, "valid session required", http.StatusUnauthorized)
+		case errors.Is(err, tank.ErrNotFound):
+			http.NotFound(w, r)
+		case err != nil:
+			http.Error(w, "growth record deletion unavailable", http.StatusServiceUnavailable)
+		default:
+			w.WriteHeader(http.StatusNoContent)
 		}
 	}
 }

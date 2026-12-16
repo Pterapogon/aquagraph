@@ -18,17 +18,17 @@ trap cleanup EXIT
 compose up -d --wait mysql
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '8'
+printf '%s\n' "$version" | grep -qx '9'
 
 compose rm -sf mysql
 compose up -d --wait mysql
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '8'
+printf '%s\n' "$version" | grep -qx '9'
 
 compose run --rm -T migrate down 1
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '8'
+printf '%s\n' "$version" | grep -qx '9'
 
 compose up --build -d backend
 compose run --build --rm -T --no-deps frontend node -e '
@@ -398,14 +398,25 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   }
   const mismatched = await fetch(base + "/api/tanks/9223372036854775807/records/" + record.id + "/photo", { headers: owner });
   if (mismatched.status !== 404) throw Error("record under the wrong tank returned photo");
+  const removeRecord = (headers) => fetch(path + "/" + record.id, { method: "DELETE", headers });
+  if ((await removeRecord()).status !== 401 || (await removeRecord(other)).status !== 404) throw Error("unauthorized record deletion accepted");
+  if ((await removeRecord({ ...owner, Origin: "https://example.org" })).status !== 403) throw Error("cross-origin deletion accepted");
+  if ((await removeRecord(owner)).status !== 204 || (await removeRecord(owner)).status !== 404) throw Error("record deletion failed");
+  if ((await readPhoto(owner)).status !== 404) throw Error("deleted record photo remained visible");
+  const after = await timeline(owner);
+  if (after.status !== 200 || (await after.json()).map((entry) => entry.comment).join(",") !== "same-day photo,older photo") {
+    throw Error("deleted record remains on the timeline");
+  }
+  const remainingPhoto = path + "/" + entries[0].id + "/photo";
+  if ((await fetch(remainingPhoto, { headers: owner })).status !== 200) throw Error("another photo was removed");
   const removedTank = await fetch(base + "/api/tanks/" + tank.id, { method: "DELETE", headers: owner });
-  if (removedTank.status !== 204 || (await readPhoto(owner)).status !== 404 || (await timeline(owner)).status !== 404) throw Error("photo of deleted tank remained visible");
+  if (removedTank.status !== 204 || (await fetch(remainingPhoto, { headers: owner })).status !== 404 || (await timeline(owner)).status !== 404) throw Error("photo of deleted tank remained visible");
 '
 photo_key=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE"' <<'SQL'
 SELECT growth_records.photo_key
 FROM growth_records JOIN tanks ON tanks.id = growth_records.tank_id
 WHERE tanks.name = 'Planted' AND photographed_on = '2026-01-04'
-  AND comment = 'first growth photo' AND photo_content_type = 'image/png';
+  AND comment = 'first growth photo' AND photo_content_type = 'image/png' AND growth_records.deleted_at IS NOT NULL;
 SQL
 )
 test -n "$photo_key"
