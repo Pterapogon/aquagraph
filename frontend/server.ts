@@ -2,11 +2,13 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
 const tankFormPage = readFileSync(new URL('./tank-new.html', import.meta.url));
+const tankListPage = readFileSync(new URL('./tank-list.html', import.meta.url));
 const pages = new Map([
   ['/register', readFileSync(new URL('./register.html', import.meta.url))],
   ['/login', readFileSync(new URL('./login.html', import.meta.url))],
   ['/profile', readFileSync(new URL('./profile.html', import.meta.url))],
-  ['/tanks', readFileSync(new URL('./tank-list.html', import.meta.url))],
+  ['/tanks', tankListPage],
+  ['/tanks/public', tankListPage],
   ['/tanks/new', tankFormPage],
 ]);
 

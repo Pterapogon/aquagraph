@@ -33,9 +33,18 @@ func (s tankStore) CreatePrivate(ctx context.Context, digest [32]byte, draft tan
 }
 
 func (s tankStore) ListOwned(ctx context.Context, digest [32]byte) ([]tank.Summary, error) {
+	return s.listTanks(ctx, digest, "tanks.owner_id = account_sessions.account_id")
+}
+
+func (s tankStore) ListPublic(ctx context.Context, digest [32]byte) ([]tank.Summary, error) {
+	return s.listTanks(ctx, digest, "tanks.visibility = 'public'")
+}
+
+// scope is a fixed SQL predicate supplied by the repository methods.
+func (s tankStore) listTanks(ctx context.Context, digest [32]byte, scope string) ([]tank.Summary, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT tanks.id, COALESCE(tanks.name, ''), COALESCE(tanks.water_type, ''), COALESCE(tanks.visibility, '')
-		FROM account_sessions LEFT JOIN tanks ON tanks.owner_id = account_sessions.account_id AND tanks.deleted_at IS NULL
+		FROM account_sessions LEFT JOIN tanks ON tanks.deleted_at IS NULL AND `+scope+`
 		WHERE account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
 		ORDER BY tanks.id DESC
 	`, digest[:])
