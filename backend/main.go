@@ -45,7 +45,8 @@ func main() {
 	mux.Handle("PUT /api/profile/display-name", protection.Handler(profile))
 	tankRegistration := tank.Registration{Tanks: tankStore{db: db}}
 	mux.Handle("POST /api/tanks", protection.Handler(tankRegistrationHandler(tankRegistration)))
-	mux.Handle("GET /api/tanks", ownTankListHandler(tankStore{db: db}))
+	mux.Handle("GET /api/tanks", tankListHandler(tankStore{db: db}.ListOwned))
+	mux.Handle("GET /api/tanks/public", tankListHandler(tankStore{db: db}.ListPublic))
 	mux.Handle("GET /api/tanks/{tankId}", ownTankDetailHandler(tankStore{db: db}))
 	mux.Handle("PUT /api/tanks/{tankId}", protection.Handler(tankEditHandler(tank.Editing{Tanks: tankStore{db: db}})))
 	mux.Handle("PUT /api/tanks/{tankId}/visibility", protection.Handler(tankVisibilityHandler(tank.VisibilityChange{Tanks: tankStore{db: db}})))

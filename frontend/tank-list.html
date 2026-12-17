@@ -10,16 +10,25 @@
 </style>
 <main>
   <h1>自分の水槽</h1>
+  <a href="/tanks/public" id="switch-list">公開水槽を見る</a>
   <a href="/tanks/new" id="new-tank" hidden>水槽を登録する</a>
   <a href="/login" id="login-link" hidden>ログイン画面へ</a>
   <p role="status">読み込み中です。</p>
   <ul></ul>
 </main>
 <script>
+  const publicList = location.pathname === '/tanks/public';
+  if (publicList) {
+    document.title = '公開水槽 · aquagraph';
+    document.querySelector('h1').textContent = '公開水槽';
+    const switchLink = document.querySelector('#switch-list');
+    switchLink.href = '/tanks';
+    switchLink.textContent = '自分の水槽を見る';
+  }
   const feedback = document.querySelector('[role=status]');
   async function loadTanks() {
     try {
-      const response = await fetch('/api/tanks');
+      const response = await fetch(publicList ? '/api/tanks/public' : '/api/tanks');
       if (response.status === 401) {
         feedback.textContent = '水槽を見るにはログインしてください。';
         document.querySelector('#login-link').hidden = false;
@@ -27,19 +36,20 @@
       }
       if (!response.ok) throw new Error('tank list unavailable');
       const tanks = await response.json();
-      document.querySelector('#new-tank').hidden = false;
+      document.querySelector('#new-tank').hidden = publicList;
       const list = document.querySelector('ul');
       for (const tank of tanks) {
         const item = document.createElement('li');
-        const name = document.createElement('a');
-        name.href = '/tanks/' + encodeURIComponent(tank.id);
+        const name = document.createElement(publicList ? 'span' : 'a');
+        if (!publicList) name.href = '/tanks/' + encodeURIComponent(tank.id);
         name.textContent = tank.name;
         const type = tank.waterType === 'freshwater' ? '淡水' : '海水';
         const visibility = tank.visibility === 'public' ? '公開' : '非公開';
-        item.append(name, ' · ' + type + ' · ' + visibility);
+        item.append(name, ' · ' + type);
+        if (!publicList) item.append(' · ' + visibility);
         list.append(item);
       }
-      feedback.textContent = tanks.length === 0 ? '登録された水槽はありません。' : '';
+      feedback.textContent = tanks.length === 0 ? (publicList ? '公開中の水槽はありません。' : '登録された水槽はありません。') : '';
     } catch {
       feedback.textContent = '水槽一覧を読み込めませんでした。';
     }

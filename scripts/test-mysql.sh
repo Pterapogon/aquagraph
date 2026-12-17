@@ -349,6 +349,13 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   const owner = await login("alice@example.com");
   const other = await login("bob@example.com");
   const [tank] = await (await fetch(base + "/api/tanks", { headers: owner })).json();
+  const publicTanks = (headers) => fetch(base + "/api/tanks/public", { headers });
+  if ((await publicTanks()).status !== 401) throw Error("anonymous public list accepted");
+  const publicResponse = await publicTanks(other);
+  const publicRows = await publicResponse.json();
+  if (publicResponse.status !== 200 || publicRows.length !== 1 || publicRows[0].id !== tank.id ||
+      publicRows[0].visibility !== "public") throw Error("expected only the public tank");
+
   const path = base + "/api/tanks/" + tank.id + "/records";
   const timeline = (headers) => fetch(path, { headers });
   const empty = await timeline(owner);
@@ -396,6 +403,11 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   if (visibility.status !== 204 || (await readPhoto(other)).status !== 404 || (await readPhoto(owner)).status !== 200) {
     throw Error("non-owners should lose access when the tank is made private");
   }
+  const afterPrivate = await publicTanks(other);
+  if (afterPrivate.status !== 200 || JSON.stringify(await afterPrivate.json()) !== "[]") {
+    throw Error("private or deleted tank remains in the public list");
+  }
+
   const mismatched = await fetch(base + "/api/tanks/9223372036854775807/records/" + record.id + "/photo", { headers: owner });
   if (mismatched.status !== 404) throw Error("record under the wrong tank returned photo");
   const removeRecord = (headers) => fetch(path + "/" + record.id, { method: "DELETE", headers });
@@ -409,8 +421,15 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   }
   const remainingPhoto = path + "/" + entries[0].id + "/photo";
   if ((await fetch(remainingPhoto, { headers: owner })).status !== 200) throw Error("another photo was removed");
+  const republished = await fetch(base + "/api/tanks/" + tank.id + "/visibility", {
+    method: "PUT", headers: { ...owner, "Content-Type": "application/json" }, body: JSON.stringify({ visibility: "public" }),
+  });
+  if (republished.status !== 204) throw Error("expected the test tank to be public before deletion");
   const removedTank = await fetch(base + "/api/tanks/" + tank.id, { method: "DELETE", headers: owner });
   if (removedTank.status !== 204 || (await fetch(remainingPhoto, { headers: owner })).status !== 404 || (await timeline(owner)).status !== 404) throw Error("photo of deleted tank remained visible");
+  const afterDelete = await publicTanks(other);
+  if (afterDelete.status !== 200 || JSON.stringify(await afterDelete.json()) !== "[]") throw Error("deleted public tank listed");
+
 '
 photo_key=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE"' <<'SQL'
 SELECT growth_records.photo_key
