@@ -185,6 +185,32 @@
           comment.textContent = record.comment;
           item.append(comment);
         }
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = '記録を削除する';
+        remove.addEventListener('click', async () => {
+          if (!confirm('この成長記録を削除しますか？')) return;
+          remove.disabled = true;
+          try {
+            const response = await fetch(endpoint + '/' + encodeURIComponent(record.id), { method: 'DELETE' });
+            if (response.status === 204) {
+              item.remove();
+              status.textContent = list.children.length === 0 ? '成長記録はまだありません。' : '成長記録を削除しました。';
+            } else if (response.status === 401) {
+              status.textContent = '削除するにはログインしてください。';
+              document.querySelector('#login-link').hidden = false;
+            } else if (response.status === 404) {
+              status.textContent = '成長記録が見つかりません。ページを再読み込みしてください。';
+            } else {
+              throw new Error('growth record deletion unavailable');
+            }
+          } catch {
+            status.textContent = '成長記録を削除できませんでした。';
+          } finally {
+            remove.disabled = false;
+          }
+        });
+        item.append(remove);
         list.append(item);
       }
       status.textContent = records.length === 0 ? '成長記録はまだありません。' : '';

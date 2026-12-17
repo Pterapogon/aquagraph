@@ -100,7 +100,7 @@ func (s growthStore) findReadablePhoto(ctx context.Context, digest [32]byte, tan
 		FROM account_sessions AS session_row
 		LEFT JOIN tanks ON tanks.id = ? AND tanks.deleted_at IS NULL
 		  AND (tanks.owner_id = session_row.account_id OR tanks.visibility = 'public')
-		LEFT JOIN growth_records AS records ON records.id = ? AND records.tank_id = tanks.id
+		LEFT JOIN growth_records AS records ON records.id = ? AND records.tank_id = tanks.id AND records.deleted_at IS NULL
 		WHERE session_row.token_digest = ? AND session_row.expires_at > UTC_TIMESTAMP(6)
 	`, tankID, recordID, digest[:]).Scan(&key, &contentType)
 	if err == sql.ErrNoRows {
@@ -121,7 +121,7 @@ func (s growthStore) ListOwnedRecords(ctx context.Context, digest [32]byte, tank
 		       COALESCE(records.comment, '')
 		FROM account_sessions AS session_row
 		LEFT JOIN tanks ON tanks.id = ? AND tanks.owner_id = session_row.account_id AND tanks.deleted_at IS NULL
-		LEFT JOIN growth_records AS records ON records.tank_id = tanks.id
+		LEFT JOIN growth_records AS records ON records.tank_id = tanks.id AND records.deleted_at IS NULL
 		WHERE session_row.token_digest = ? AND session_row.expires_at > UTC_TIMESTAMP(6)
 		ORDER BY records.photographed_on DESC, records.id DESC
 	`, tankID, digest[:])
@@ -154,4 +154,17 @@ func (s growthStore) ListOwnedRecords(ctx context.Context, digest [32]byte, tank
 			return entries, rows.Err()
 		}
 	}
+}
+
+func (s growthStore) deleteOwnedRecord(ctx context.Context, digest [32]byte, tankID, recordID int64) error {
+	result, err := s.tanks.db.ExecContext(ctx, `
+		UPDATE growth_records AS record_row
+		JOIN tanks ON tanks.id = record_row.tank_id
+		JOIN account_sessions ON account_sessions.account_id = tanks.owner_id
+		SET record_row.deleted_at = UTC_TIMESTAMP(6)
+		WHERE record_row.id = ? AND tanks.id = ?
+		  AND record_row.deleted_at IS NULL AND tanks.deleted_at IS NULL
+		  AND account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
+	`, recordID, tankID, digest[:])
+	return s.tanks.checkOwnedUpdate(ctx, digest, tankID, result, err)
 }
