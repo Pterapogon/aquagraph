@@ -375,6 +375,9 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
 
   const path = base + "/api/tanks/" + tank.id + "/records";
   const timeline = (headers) => fetch(path, { headers });
+  const publicTimeline = (headers) => fetch(publicDetailPath + "/records", { headers });
+  if ((await publicTimeline()).status !== 401) throw Error("anonymous public timeline accepted");
+
   const empty = await timeline(owner);
   if (empty.status !== 200 || JSON.stringify(await empty.json()) !== "[]") throw Error("expected an empty timeline");
   if ((await timeline()).status !== 401 || (await timeline(other)).status !== 404) throw Error("unauthorized timeline access allowed");
@@ -403,6 +406,11 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
       entries[1].id !== record.id || entries[2].photographedOn !== "2025-12-31") {
     throw Error("growth timeline must be sorted by date then newest entry");
   }
+  const publicRecords = await publicTimeline(other);
+  if (publicRecords.status !== 200 || (await publicRecords.json()).map((entry) => entry.id).join(",") !== entries.map((entry) => entry.id).join(",")) {
+    throw Error("expected the same visible growth records on the public timeline");
+  }
+
   const photoPath = path + "/" + record.id + "/photo";
   const readPhoto = (headers, method = "GET") => fetch(photoPath, { headers, method });
   if ((await readPhoto()).status !== 401) throw Error("anonymous photo access allowed");
@@ -424,7 +432,7 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   if (afterPrivate.status !== 200 || JSON.stringify(await afterPrivate.json()) !== "[]") {
     throw Error("private or deleted tank remains in the public list");
   }
-  if ((await publicDetails(other)).status !== 404 || (await publicComponents(other)).status !== 404) {
+  if ((await publicDetails(other)).status !== 404 || (await publicComponents(other)).status !== 404 || (await publicTimeline(other)).status !== 404) {
     throw Error("private tank still visible through the public detail routes");
   }
 
@@ -445,11 +453,16 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
     method: "PUT", headers: { ...owner, "Content-Type": "application/json" }, body: JSON.stringify({ visibility: "public" }),
   });
   if (republished.status !== 204) throw Error("expected the test tank to be public before deletion");
+  const republishedTimeline = await publicTimeline(other);
+  if (republishedTimeline.status !== 200 || (await republishedTimeline.json()).map((entry) => entry.comment).join(",") !== "same-day photo,older photo") {
+    throw Error("deleted growth record is visible on the public timeline");
+  }
+
   const removedTank = await fetch(base + "/api/tanks/" + tank.id, { method: "DELETE", headers: owner });
   if (removedTank.status !== 204 || (await fetch(remainingPhoto, { headers: owner })).status !== 404 || (await timeline(owner)).status !== 404) throw Error("photo of deleted tank remained visible");
   const afterDelete = await publicTanks(other);
   if (afterDelete.status !== 200 || JSON.stringify(await afterDelete.json()) !== "[]") throw Error("deleted public tank listed");
-  if ((await publicDetails(other)).status !== 404 || (await publicComponents(other)).status !== 404) {
+  if ((await publicDetails(other)).status !== 404 || (await publicComponents(other)).status !== 404 || (await publicTimeline(other)).status !== 404) {
     throw Error("deleted tank still visible through the public detail routes");
   }
 

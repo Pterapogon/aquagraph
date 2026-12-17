@@ -116,13 +116,21 @@ func (s growthStore) findReadablePhoto(ctx context.Context, digest [32]byte, tan
 }
 
 func (s growthStore) ListOwnedRecords(ctx context.Context, digest [32]byte, tankID int64) ([]growth.Entry, error) {
+	return s.listRecords(ctx, digest, tankID, ownedTankScope)
+}
+
+func (s growthStore) ListPublicRecords(ctx context.Context, digest [32]byte, tankID int64) ([]growth.Entry, error) {
+	return s.listRecords(ctx, digest, tankID, publicTankScope)
+}
+
+func (s growthStore) listRecords(ctx context.Context, digest [32]byte, tankID int64, scope string) ([]growth.Entry, error) {
 	rows, err := s.tanks.db.QueryContext(ctx, `
 		SELECT tanks.id, records.id, COALESCE(DATE_FORMAT(records.photographed_on, '%Y-%m-%d'), ''),
 		       COALESCE(records.comment, '')
-		FROM account_sessions AS session_row
-		LEFT JOIN tanks ON tanks.id = ? AND tanks.owner_id = session_row.account_id AND tanks.deleted_at IS NULL
+		FROM account_sessions
+		LEFT JOIN tanks ON tanks.id = ? AND tanks.deleted_at IS NULL AND `+scope+`
 		LEFT JOIN growth_records AS records ON records.tank_id = tanks.id AND records.deleted_at IS NULL
-		WHERE session_row.token_digest = ? AND session_row.expires_at > UTC_TIMESTAMP(6)
+		WHERE account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
 		ORDER BY records.photographed_on DESC, records.id DESC
 	`, tankID, digest[:])
 	if err != nil {

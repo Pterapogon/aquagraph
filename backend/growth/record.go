@@ -45,7 +45,3 @@ type Entry struct {
 	PhotographedOn string `json:"photographedOn"`
 	Comment        string `json:"comment"`
 }
-
-type OwnTimelineReader interface {
-	ListOwnedRecords(ctx context.Context, digest [32]byte, tankID int64) ([]Entry, error)
-}
