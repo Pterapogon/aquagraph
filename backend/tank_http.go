@@ -74,7 +74,7 @@ func tankListHandler(list func(context.Context, [32]byte) ([]tank.Summary, error
 	}
 }
 
-func ownTankDetailHandler(reader tank.OwnDetailReader) http.HandlerFunc {
+func tankDetailHandler(find func(context.Context, [32]byte, int64) (tank.Detail, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		digest, id, ok := tankOwnerTarget(w, r)
@@ -82,7 +82,7 @@ func ownTankDetailHandler(reader tank.OwnDetailReader) http.HandlerFunc {
 			return
 		}
 
-		detail, err := reader.FindOwned(r.Context(), digest, id)
+		detail, err := find(r.Context(), digest, id)
 		switch {
 		case errors.Is(err, account.ErrSession):
 			http.Error(w, "valid session required", http.StatusUnauthorized)

@@ -58,10 +58,18 @@ func (s tankStore) AddOwnedComponent(ctx context.Context, digest [32]byte, tankI
 }
 
 func (s tankStore) ListOwnedComponents(ctx context.Context, digest [32]byte, tankID int64) ([]tank.Component, error) {
+	return s.listTankComponents(ctx, digest, tankID, ownedTankScope)
+}
+
+func (s tankStore) ListPublicComponents(ctx context.Context, digest [32]byte, tankID int64) ([]tank.Component, error) {
+	return s.listTankComponents(ctx, digest, tankID, publicTankScope)
+}
+
+func (s tankStore) listTankComponents(ctx context.Context, digest [32]byte, tankID int64, scope string) ([]tank.Component, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT tanks.id, item.id, COALESCE(item.category, ''), COALESCE(item.name, ''), COALESCE(item.memo, '')
 		FROM account_sessions
-		LEFT JOIN tanks ON tanks.owner_id = account_sessions.account_id AND tanks.id = ? AND tanks.deleted_at IS NULL
+		LEFT JOIN tanks ON tanks.id = ? AND tanks.deleted_at IS NULL AND `+scope+`
 		LEFT JOIN tank_components AS item ON item.tank_id = tanks.id
 		WHERE account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
 		ORDER BY item.category, item.id

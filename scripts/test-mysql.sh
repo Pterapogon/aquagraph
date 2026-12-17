@@ -355,6 +355,23 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   const publicRows = await publicResponse.json();
   if (publicResponse.status !== 200 || publicRows.length !== 1 || publicRows[0].id !== tank.id ||
       publicRows[0].visibility !== "public") throw Error("expected only the public tank");
+  const publicDetailPath = base + "/api/public/tanks/" + tank.id;
+  const publicDetails = (headers) => fetch(publicDetailPath, { headers });
+  const publicComponents = (headers) => fetch(publicDetailPath + "/components", { headers });
+  if ((await publicDetails()).status !== 401 || (await publicComponents()).status !== 401) {
+    throw Error("anonymous public water tank detail accepted");
+  }
+  const visible = await publicDetails(other);
+  if (visible.status !== 200 || (await visible.json()).name !== "Planted") throw Error("public tank detail missing");
+  const addPublicComponent = await fetch(base + "/api/tanks/" + tank.id + "/components", {
+    method: "POST", headers: { ...owner, "Content-Type": "application/json" },
+    body: JSON.stringify({ category: "plant", name: "Java fern" }),
+  });
+  const publicItems = await publicComponents(other);
+  if (addPublicComponent.status !== 201 || publicItems.status !== 200 || (await publicItems.json())[0]?.name !== "Java fern") {
+    throw Error("current public components missing");
+  }
+
 
   const path = base + "/api/tanks/" + tank.id + "/records";
   const timeline = (headers) => fetch(path, { headers });
@@ -407,6 +424,9 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   if (afterPrivate.status !== 200 || JSON.stringify(await afterPrivate.json()) !== "[]") {
     throw Error("private or deleted tank remains in the public list");
   }
+  if ((await publicDetails(other)).status !== 404 || (await publicComponents(other)).status !== 404) {
+    throw Error("private tank still visible through the public detail routes");
+  }
 
   const mismatched = await fetch(base + "/api/tanks/9223372036854775807/records/" + record.id + "/photo", { headers: owner });
   if (mismatched.status !== 404) throw Error("record under the wrong tank returned photo");
@@ -429,6 +449,9 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   if (removedTank.status !== 204 || (await fetch(remainingPhoto, { headers: owner })).status !== 404 || (await timeline(owner)).status !== 404) throw Error("photo of deleted tank remained visible");
   const afterDelete = await publicTanks(other);
   if (afterDelete.status !== 200 || JSON.stringify(await afterDelete.json()) !== "[]") throw Error("deleted public tank listed");
+  if ((await publicDetails(other)).status !== 404 || (await publicComponents(other)).status !== 404) {
+    throw Error("deleted tank still visible through the public detail routes");
+  }
 
 '
 photo_key=$(compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE"' <<'SQL'

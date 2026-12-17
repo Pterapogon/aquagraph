@@ -13,7 +13,7 @@
   dd { margin-left: 0; white-space: pre-wrap; }
 </style>
 <main>
-  <a href="/tanks">自分の水槽一覧へ</a>
+  <a href="/tanks" id="tank-back">自分の水槽一覧へ</a>
   <h1>水槽の詳細</h1>
   <a id="edit-tank" hidden>基本情報を編集する</a>
   <a id="add-component" hidden>構成項目を追加する</a>
@@ -23,7 +23,7 @@
   <dl hidden>
     <dt>区分</dt><dd id="water-type"></dd>
     <dt>公開状態</dt>
-    <dd><span id="visibility"></span> <button type="button" id="toggle-visibility"></button></dd>
+    <dd><span id="visibility"></span> <button hidden type="button" id="toggle-visibility"></button></dd>
     <dt>立ち上げ日</dt><dd id="started-on"></dd>
     <dt>経過日数</dt><dd id="elapsed-days"></dd>
     <dt>サイズ（幅 × 奥行き × 高さ）</dt><dd id="size"></dd>
@@ -31,7 +31,7 @@
   </dl>
   <section id="components" hidden>
     <h2>現在の構成</h2>
-    <a id="component-history">構成変更履歴を見る</a>
+    <a id="component-history" hidden>構成変更履歴を見る</a>
     <p id="component-status" role="status">読み込み中です。</p>
     <div id="component-groups"></div>
   </section>
@@ -43,6 +43,13 @@
   <button type="button" id="delete-tank" hidden>水槽を削除する</button>
 </main>
 <script>
+  const publicView = location.pathname.startsWith('/tanks/public/');
+  const detailEndpoint = publicView ? '/api/public/tanks/' + location.pathname.split('/').at(-1) : '/api' + location.pathname;
+  if (publicView) {
+    const back = document.querySelector('#tank-back');
+    back.href = '/tanks/public';
+    back.textContent = '公開水槽一覧へ';
+  }
   const feedback = document.querySelector('[role=status]');
   const show = (id, value) => { document.getElementById(id).textContent = value; };
 
@@ -109,7 +116,7 @@
   async function loadComponents() {
     const status = document.querySelector('#component-status');
     try {
-      const response = await fetch('/api' + location.pathname + '/components');
+      const response = await fetch(detailEndpoint + '/components');
       if (response.status === 401) {
         status.textContent = '構成を見るにはログインしてください。';
         document.querySelector('#login-link').hidden = false;
@@ -139,10 +146,12 @@
             memo.textContent = item.memo;
             entry.append(memo);
           }
-          const edit = document.createElement('a');
-          edit.href = location.pathname + '/components/' + encodeURIComponent(item.id) + '/edit';
-          edit.textContent = '編集する';
-          entry.append(' ', edit);
+          if (!publicView) {
+            const edit = document.createElement('a');
+            edit.href = location.pathname + '/components/' + encodeURIComponent(item.id) + '/edit';
+            edit.textContent = '編集する';
+            entry.append(' ', edit);
+          }
           list.append(entry);
         }
         groups.append(heading, list);
@@ -221,7 +230,7 @@
 
   async function loadTank() {
     try {
-      const response = await fetch('/api' + location.pathname);
+      const response = await fetch(detailEndpoint);
       if (response.status === 401) {
         feedback.textContent = '水槽を見るにはログインしてください。';
         document.querySelector('#login-link').hidden = false;
@@ -242,21 +251,25 @@
       show('size', size ? [size.widthCm, size.depthCm, size.heightCm].join(' × ') + ' cm' : '未登録');
       show('description', tank.description || '未登録');
       document.querySelector('dl').hidden = false;
-      const editLink = document.querySelector('#edit-tank');
-      editLink.href = location.pathname + '/edit';
-      editLink.hidden = false;
-      const componentLink = document.querySelector('#add-component');
-      componentLink.href = location.pathname + '/components/new';
-      componentLink.hidden = false;
-      const growthLink = document.querySelector('#add-growth-record');
-      growthLink.href = location.pathname + '/records/new';
-      growthLink.hidden = false;
-      document.querySelector('#growth-timeline').hidden = false;
-      loadGrowthTimeline();
-      document.querySelector('#component-history').href = location.pathname + '/component-history';
+      if (!publicView) {
+        visibilityButton.hidden = false;
+        document.querySelector('#component-history').hidden = false;
+        const editLink = document.querySelector('#edit-tank');
+        editLink.href = location.pathname + '/edit';
+        editLink.hidden = false;
+        const componentLink = document.querySelector('#add-component');
+        componentLink.href = location.pathname + '/components/new';
+        componentLink.hidden = false;
+        const growthLink = document.querySelector('#add-growth-record');
+        growthLink.href = location.pathname + '/records/new';
+        growthLink.hidden = false;
+        document.querySelector('#growth-timeline').hidden = false;
+        loadGrowthTimeline();
+        document.querySelector('#component-history').href = location.pathname + '/component-history';
+        deleteButton.hidden = false;
+      }
       document.querySelector('#components').hidden = false;
       loadComponents();
-      deleteButton.hidden = false;
       feedback.textContent = '';
     } catch {
       feedback.textContent = '水槽の詳細を読み込めませんでした。';
