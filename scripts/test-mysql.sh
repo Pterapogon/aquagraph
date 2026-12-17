@@ -406,6 +406,19 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
       entries[1].id !== record.id || entries[2].photographedOn !== "2025-12-31") {
     throw Error("growth timeline must be sorted by date then newest entry");
   }
+  const compare = (before, after, headers, publicView = false) => {
+    const root = publicView ? publicDetailPath : base + "/api/tanks/" + tank.id;
+    return fetch(root + "/comparison?" + new URLSearchParams({ before, after }), { headers });
+  };
+  if ((await compare(record.id, entries[0].id)).status !== 401) throw Error("anonymous comparison accepted");
+  if ((await compare(record.id, record.id, owner)).status !== 400) throw Error("duplicate comparison photo accepted");
+  const sameDayComparison = await compare(record.id, entries[0].id, other, true);
+  if (sameDayComparison.status !== 200 || (await sameDayComparison.json()).days !== 0) throw Error("same-day comparison should be zero");
+  const difference = await compare(record.id, entries[2].id, owner);
+  const compared = await difference.json();
+  if (difference.status !== 200 || compared.days !== 4 || compared.before.id !== entries[2].id ||
+      compared.after.photographedOn !== "2026-01-04") throw Error("incorrect comparison dates or day count");
+  if ((await compare(record.id, "9223372036854775807", owner)).status !== 404) throw Error("unknown photo was compared");
   const publicRecords = await publicTimeline(other);
   if (publicRecords.status !== 200 || (await publicRecords.json()).map((entry) => entry.id).join(",") !== entries.map((entry) => entry.id).join(",")) {
     throw Error("expected the same visible growth records on the public timeline");
@@ -443,6 +456,11 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   if ((await removeRecord({ ...owner, Origin: "https://example.org" })).status !== 403) throw Error("cross-origin deletion accepted");
   if ((await removeRecord(owner)).status !== 204 || (await removeRecord(owner)).status !== 404) throw Error("record deletion failed");
   if ((await readPhoto(owner)).status !== 404) throw Error("deleted record photo remained visible");
+  if ((await compare(record.id, entries[0].id, owner)).status !== 404 ||
+      (await compare(entries[0].id, entries[2].id, other, true)).status !== 404) {
+    throw Error("deleted record or private tank was available for comparison");
+  }
+
   const after = await timeline(owner);
   if (after.status !== 200 || (await after.json()).map((entry) => entry.comment).join(",") !== "same-day photo,older photo") {
     throw Error("deleted record remains on the timeline");

@@ -63,6 +63,8 @@ func main() {
 	mux.Handle("POST /api/tanks/{tankId}/records", protection.Handler(growthPostHandler(owner, growth.Posting{Records: records})))
 	mux.Handle("GET /api/tanks/{tankId}/records", growthTimelineHandler(records.ListOwnedRecords))
 	mux.Handle("GET /api/public/tanks/{tankId}/records", growthTimelineHandler(records.ListPublicRecords))
+	mux.Handle("GET /api/tanks/{tankId}/comparison", growthComparisonHandler(records.ListOwnedRecords))
+	mux.Handle("GET /api/public/tanks/{tankId}/comparison", growthComparisonHandler(records.ListPublicRecords))
 	mux.Handle("DELETE /api/tanks/{tankId}/records/{recordId}", protection.Handler(growthDeleteHandler(records)))
 	mux.Handle("GET /api/tanks/{tankId}/records/{recordId}/photo", growthPhotoHandler(records))
 
