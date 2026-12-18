@@ -128,3 +128,45 @@ func growthDeleteHandler(store growthStore) http.HandlerFunc {
 		}
 	}
 }
+
+func growthComparisonHandler(list func(context.Context, [32]byte, int64) ([]growth.Entry, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		digest, tankID, ok := tankOwnerTarget(w, r)
+		if !ok {
+			return
+		}
+		query := r.URL.Query()
+		firstID, firstErr := strconv.ParseInt(query.Get("before"), 10, 64)
+		secondID, secondErr := strconv.ParseInt(query.Get("after"), 10, 64)
+		if firstErr != nil || secondErr != nil || firstID < 1 || secondID < 1 || firstID == secondID {
+			http.Error(w, "select two different records", http.StatusBadRequest)
+			return
+		}
+		entries, err := list(r.Context(), digest, tankID)
+		if err != nil {
+			writeGrowthPostError(w, r, err)
+			return
+		}
+		var first, second growth.Entry
+		for _, entry := range entries {
+			switch entry.ID {
+			case firstID:
+				first = entry
+			case secondID:
+				second = entry
+			}
+		}
+		if first.ID == 0 || second.ID == 0 {
+			http.NotFound(w, r)
+			return
+		}
+		comparison, err := growth.Compare(first, second)
+		if err != nil {
+			http.Error(w, "growth comparison unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(comparison)
+	}
+}

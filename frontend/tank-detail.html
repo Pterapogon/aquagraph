@@ -9,6 +9,10 @@
   #growth-entries li { margin-bottom: 1.5rem; }
   #growth-entries img { display: block; max-width: 100%; max-height: 32rem; }
   #growth-entries p { white-space: pre-wrap; }
+  #comparison-photos:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  #comparison-photos figure { margin: 0; }
+  #comparison-photos img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
+  @media (max-width: 35rem) { #comparison-photos:not([hidden]) { grid-template-columns: 1fr; } }
   dt { font-weight: bold; margin-top: 0.75rem; }
   dd { margin-left: 0; white-space: pre-wrap; }
 </style>
@@ -38,6 +42,13 @@
   <section id="growth-timeline" hidden>
     <h2>成長記録</h2>
     <p id="growth-status" role="status">読み込み中です。</p>
+    <form id="comparison-form" hidden>
+      <label>写真1 <select name="before" required></select></label>
+      <label>写真2 <select name="after" required></select></label>
+      <button type="submit">写真を比較する</button>
+    </form>
+    <p id="comparison-status" role="status"></p>
+    <div id="comparison-photos" hidden></div>
     <ol id="growth-entries"></ol>
   </section>
   <button type="button" id="delete-tank" hidden>水槽を削除する</button>
@@ -162,10 +173,63 @@
     }
   }
 
+  const comparisonForm = document.querySelector('#comparison-form');
+  const comparisonStatus = document.querySelector('#comparison-status');
+  const comparisonPhotos = document.querySelector('#comparison-photos');
+
+  function growthPhotoURL(id) {
+    const tankId = location.pathname.split('/').at(-1);
+    return '/api/tanks/' + encodeURIComponent(tankId) + '/records/' + encodeURIComponent(id) + '/photo';
+  }
+
+  function clearComparison() {
+    comparisonPhotos.hidden = true;
+    comparisonPhotos.replaceChildren();
+    comparisonStatus.textContent = '';
+  }
+
+  comparisonForm.addEventListener('change', clearComparison);
+  comparisonForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    clearComparison();
+    const [first, second] = comparisonForm.querySelectorAll('select');
+    if (first.value === second.value) {
+      comparisonStatus.textContent = '異なる写真を2枚選んでください。';
+      return;
+    }
+    const query = new URLSearchParams({ before: first.value, after: second.value });
+    const button = comparisonForm.querySelector('button');
+    button.disabled = true;
+    comparisonStatus.textContent = '読み込み中です。';
+    try {
+      const response = await fetch(detailEndpoint + '/comparison?' + query);
+      if (!response.ok) throw new Error('comparison unavailable');
+      const comparison = await response.json();
+      if (first.value !== query.get('before') || second.value !== query.get('after')) return;
+      if (!first.querySelector('option[value="' + comparison.before.id + '"]') ||
+          !second.querySelector('option[value="' + comparison.after.id + '"]')) return;
+      for (const [label, record] of [['Before', comparison.before], ['After', comparison.after]]) {
+        const figure = document.createElement('figure');
+        const photo = document.createElement('img');
+        const caption = document.createElement('figcaption');
+        photo.src = growthPhotoURL(record.id);
+        photo.alt = record.photographedOn + 'に撮影した水槽';
+        caption.textContent = label + ' · ' + record.photographedOn;
+        figure.append(photo, caption);
+        comparisonPhotos.append(figure);
+      }
+      comparisonPhotos.hidden = false;
+      comparisonStatus.textContent = '撮影日の差は' + comparison.days + '日です。';
+    } catch {
+      comparisonStatus.textContent = 'この比較は表示できません。';
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   async function loadGrowthTimeline() {
     const status = document.querySelector('#growth-status');
     const endpoint = detailEndpoint + '/records';
-    const tankId = location.pathname.split('/').at(-1);
     try {
       const response = await fetch(endpoint);
       if (response.status === 401) {
@@ -180,6 +244,17 @@
       if (!response.ok) throw new Error('growth timeline unavailable');
       const records = await response.json();
       const list = document.querySelector('#growth-entries');
+      const selectors = comparisonForm.querySelectorAll('select');
+      for (const selector of selectors) {
+        records.forEach((record, index) => {
+          const label = record.photographedOn + ' · 写真 ' + (index + 1) + (record.comment ? ' · ' + record.comment : '');
+          selector.add(new Option(label, record.id));
+        });
+      }
+      if (records.length >= 2) {
+        selectors[1].selectedIndex = 1;
+        comparisonForm.hidden = false;
+      }
       for (const record of records) {
         const item = document.createElement('li');
         const date = document.createElement('time');
@@ -188,7 +263,7 @@
         const photo = document.createElement('img');
         photo.loading = 'lazy';
         photo.alt = record.photographedOn + 'に撮影した水槽';
-        photo.src = '/api/tanks/' + encodeURIComponent(tankId) + '/records/' + encodeURIComponent(record.id) + '/photo';
+        photo.src = growthPhotoURL(record.id);
         item.append(date, photo);
         if (record.comment) {
           const comment = document.createElement('p');
@@ -206,6 +281,11 @@
               const response = await fetch(endpoint + '/' + encodeURIComponent(record.id), { method: 'DELETE' });
               if (response.status === 204) {
                 item.remove();
+                for (const selector of selectors) {
+                  selector.querySelector('option[value="' + record.id + '"]')?.remove();
+                }
+                comparisonForm.hidden = selectors[0].options.length < 2;
+                clearComparison();
                 status.textContent = list.children.length === 0 ? '成長記録はまだありません。' : '成長記録を削除しました。';
               } else if (response.status === 401) {
                 status.textContent = '削除するにはログインしてください。';
