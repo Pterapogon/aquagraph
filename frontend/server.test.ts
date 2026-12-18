@@ -80,6 +80,10 @@ test('serves the health endpoint and rejects unsupported requests', async (conte
   assert.equal(publicDetail.status, 200);
   assert.ok((await publicDetail.text()).includes('公開水槽一覧へ'));
 
+  const sharedComparison = await fetch(new URL('/tanks/public/42?before=1&after=2', url));
+  assert.equal(sharedComparison.status, 200);
+  assert.ok((await sharedComparison.text()).includes('比較の共有リンク'));
+
   const missing = await fetch(new URL('/missing', url));
   assert.equal(missing.status, 404);
 

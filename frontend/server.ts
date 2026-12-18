@@ -22,7 +22,7 @@ const growthFormPage = readFileSync(new URL('./growth-new.html', import.meta.url
 
 export function createFrontendServer() {
   return createServer((request, response) => {
-    const path = request.url ?? '';
+    const path = (request.url ?? '').split('?', 1)[0];
     const page = pages.get(path)
       ?? (/^\/tanks\/(?:public\/)?[1-9][0-9]*$/.test(path) ? tankDetailPage : undefined)
       ?? (/^\/tanks\/[1-9][0-9]*\/edit$/.test(path) ? tankFormPage : undefined)

@@ -49,6 +49,11 @@
     </form>
     <p id="comparison-status" role="status"></p>
     <div id="comparison-photos" hidden></div>
+    <div id="comparison-share" hidden>
+      <label>比較の共有リンク <input type="url" id="comparison-url" readonly></label>
+      <button id="copy-comparison" type="button">リンクをコピーする</button>
+      <p id="share-status" role="status"></p>
+    </div>
     <ol id="growth-entries"></ol>
   </section>
   <button type="button" id="delete-tank" hidden>水槽を削除する</button>
@@ -107,6 +112,7 @@
       });
       if (response.status === 204) {
         showVisibility(visibility);
+        clearComparison();
         feedback.textContent = '公開設定を保存しました。';
       } else if (response.status === 401) {
         feedback.textContent = '公開設定を変えるにはログインしてください。';
@@ -176,6 +182,20 @@
   const comparisonForm = document.querySelector('#comparison-form');
   const comparisonStatus = document.querySelector('#comparison-status');
   const comparisonPhotos = document.querySelector('#comparison-photos');
+  const comparisonShare = document.querySelector('#comparison-share');
+  const comparisonURL = document.querySelector('#comparison-url');
+  const shareStatus = document.querySelector('#share-status');
+
+  document.querySelector('#copy-comparison').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(comparisonURL.value);
+      shareStatus.textContent = 'リンクをコピーしました。';
+    } catch {
+      comparisonURL.focus();
+      comparisonURL.select();
+      shareStatus.textContent = '選択したリンクをコピーしてください。';
+    }
+  });
 
   function growthPhotoURL(id) {
     const tankId = location.pathname.split('/').at(-1);
@@ -185,6 +205,9 @@
   function clearComparison() {
     comparisonPhotos.hidden = true;
     comparisonPhotos.replaceChildren();
+    comparisonShare.hidden = true;
+    comparisonURL.value = '';
+    shareStatus.textContent = '';
     comparisonStatus.textContent = '';
   }
 
@@ -220,6 +243,13 @@
       }
       comparisonPhotos.hidden = false;
       comparisonStatus.textContent = '撮影日の差は' + comparison.days + '日です。';
+      if (currentVisibility === 'public') {
+        const tankId = location.pathname.split('/').at(-1);
+        const url = new URL('/tanks/public/' + encodeURIComponent(tankId), location.origin);
+        url.search = new URLSearchParams({ before: comparison.before.id, after: comparison.after.id }).toString();
+        comparisonURL.value = url.href;
+        comparisonShare.hidden = false;
+      }
     } catch {
       comparisonStatus.textContent = 'この比較は表示できません。';
     } finally {
@@ -306,6 +336,19 @@
         list.append(item);
       }
       status.textContent = records.length === 0 ? '成長記録はまだありません。' : '';
+      const shared = new URLSearchParams(location.search);
+      if (publicView && (shared.has('before') || shared.has('after'))) {
+        const before = shared.get('before');
+        const after = shared.get('after');
+        if (before === after || !records.some((record) => record.id === before) ||
+            !records.some((record) => record.id === after)) {
+          comparisonStatus.textContent = 'この比較は表示できません。';
+          return;
+        }
+        selectors[0].value = before;
+        selectors[1].value = after;
+        comparisonForm.requestSubmit();
+      }
     } catch {
       status.textContent = '成長記録を読み込めませんでした。';
     }
