@@ -91,3 +91,39 @@ test('serves the health endpoint and rejects unsupported requests', async (conte
   assert.equal(unsupported.status, 405);
   assert.equal(unsupported.headers.get('allow'), 'GET');
 });
+
+test('successful login returns only to a local public comparison', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { runInNewContext } = await import('node:vm');
+  const html = readFileSync(new URL('./login.html', import.meta.url), 'utf8');
+  const script = html.split('<script>')[1].split('</script>')[0];
+  const comparison = '/tanks/public/42?before=1&after=2';
+  for (const [returnTo, responseStatus, expected] of [
+    [comparison, 204, comparison],
+    [comparison, 401, null],
+    ['https://example.org' + comparison, 204, null],
+    ['//example.org' + comparison, 204, null],
+    ['/tanks/public/42?before=1&after=2&extra=3', 204, null],
+  ] as const) {
+    let submit: ((event: { preventDefault(): void }) => Promise<void>) | undefined;
+    let destination = null;
+    const form = {
+      querySelector: () => ({}),
+      addEventListener: (_event: string, handler: typeof submit) => { submit = handler; },
+      reset() {},
+    };
+    runInNewContext(script, {
+      URLSearchParams,
+      FormData: class { [Symbol.iterator]() { return [][Symbol.iterator](); } },
+      document: { querySelector: (selector: string) => selector === 'form' ? form : { addEventListener() {} } },
+      location: {
+        search: '?' + new URLSearchParams({ returnTo }),
+        replace: (path: string) => { destination = path; },
+      },
+      fetch: async () => ({ status: responseStatus }),
+    });
+    assert.ok(submit);
+    await submit({ preventDefault() {} });
+    assert.equal(destination, expected, returnTo);
+  }
+});
