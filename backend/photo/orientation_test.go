@@ -55,7 +55,7 @@ func TestSanitizeAppliesJPEGOrientation(t *testing.T) {
 }
 
 func TestOrientationMetadataContainers(t *testing.T) {
-	tiff := []byte{'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 8, 0, 0, 0}
+	tiff := []byte{'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 8, 0, 0}
 	pngChunk := append(make([]byte, 8), 0, 0, 0, byte(len(tiff)), 'e', 'X', 'I', 'f')
 	pngChunk = append(append(pngChunk, tiff...), 0, 0, 0, 0)
 	webpChunk := append(make([]byte, 12), 'E', 'X', 'I', 'F', byte(len(tiff)), 0, 0, 0)
