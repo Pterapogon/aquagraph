@@ -4,18 +4,91 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>自分の水槽 · aquagraph</title>
 <style>
-  body { font: 1rem/1.5 system-ui, sans-serif; margin: 3rem auto; padding: 0 1rem; max-width: 32rem; }
-  ul { list-style: none; padding: 0; }
-  li { border-top: 1px solid #ccc; padding: 0.75rem 0; overflow-wrap: anywhere; }
+  :root {
+    color-scheme: dark;
+    font: 1rem/1.5 system-ui, sans-serif;
+    background: #151b1c;
+    color: #f6f7f4;
+  }
+  body { margin: 0; }
+  a { color: inherit; }
+  a:focus-visible { outline: 3px solid #76d9bc; outline-offset: 4px; }
+  .container { max-width: 78rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 3rem); }
+  header { border-bottom: 1px solid #354646; }
+  header .container, .actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .5rem 1.25rem;
+  }
+  .brand, #switch-list, .register { display: inline-flex; align-items: center; min-height: 2.75rem; }
+  .brand { color: #76d9bc; font-size: 1.25rem; font-weight: 750; text-decoration: none; }
+  #switch-list { color: #cae3dc; }
+  main { padding-block: clamp(1.25rem, 4vw, 3rem); }
+  h1 { font-size: clamp(1.5rem, 4vw, 2.5rem); margin: 0; }
+  .register:not([hidden]) {
+    background: #76d9bc;
+    color: #102822;
+    border-radius: .5rem;
+    padding-inline: 1rem;
+    text-decoration: none;
+    font-weight: 700;
+  }
+  [role=status] { color: #c3cecb; }
+  [role=status]:empty { margin: 0; }
+  .tanks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; list-style: none; padding: 0; }
+  @media (min-width: 40rem) {
+    .tanks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (min-width: 72rem) {
+    .tanks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  .card {
+    display: block;
+    height: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    border: 1px solid #3b4d4d;
+    border-radius: .75rem;
+    background: #1c2929;
+    text-decoration: none;
+  }
+  .card:hover { border-color: #76d9bc; }
+  .cover { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; background: #243536; color: #c3cecb; }
+  .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .cover img[hidden] { display: none; }
+  .card-body { display: block; padding: .75rem 1rem 1rem; }
+  .card h2 { margin: 0 0 .5rem; font-size: 1.125rem; overflow-wrap: anywhere; }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; color: #c3cecb; font-size: .875rem; }
+  .water-type { background: #304b48; color: #e1fbf3; border-radius: .4rem; padding: .05rem .45rem; }
 </style>
-<main>
-  <h1>自分の水槽</h1>
-  <a href="/tanks/public" id="switch-list">公開水槽を見る</a>
-  <a href="/tanks/new" id="new-tank" hidden>水槽を登録する</a>
-  <a href="/login" id="login-link" hidden>ログイン画面へ</a>
+<header>
+  <div class="container">
+    <a class="brand" href="/tanks">aquagraph</a>
+    <nav aria-label="水槽一覧"><a href="/tanks/public" id="switch-list">公開水槽を見る</a></nav>
+  </div>
+</header>
+<main class="container">
+  <div class="actions">
+    <h1>自分の水槽</h1>
+    <a href="/tanks/new" class="register" id="new-tank" hidden>＋ 水槽を登録する</a>
+  </div>
   <p role="status">読み込み中です。</p>
-  <ul></ul>
+  <a href="/login" id="login-link" hidden>ログイン画面へ</a>
+  <ul class="tanks" role="list"></ul>
 </main>
+<template id="tank-card">
+  <li>
+    <a class="card">
+      <div class="cover"><span>写真なし</span><img alt="" loading="lazy" decoding="async" hidden></div>
+      <div class="card-body">
+        <h2></h2>
+        <div class="meta"><span class="water-type"></span><span class="elapsed"></span><span class="visibility" hidden></span></div>
+      </div>
+    </a>
+  </li>
+</template>
 <script>
   const publicList = location.pathname === '/tanks/public';
   if (publicList) {
@@ -25,7 +98,35 @@
     switchLink.href = '/tanks';
     switchLink.textContent = '自分の水槽を見る';
   }
+
   const feedback = document.querySelector('[role=status]');
+  const list = document.querySelector('.tanks');
+  const cardTemplate = document.querySelector('#tank-card');
+
+  function tankCard(tank) {
+    const card = cardTemplate.content.cloneNode(true);
+    const id = encodeURIComponent(tank.id);
+    const link = card.querySelector('.card');
+    link.href = (publicList ? '/tanks/public/' : '/tanks/') + id;
+    card.querySelector('h2').textContent = tank.name;
+    card.querySelector('.water-type').textContent = tank.waterType === 'freshwater' ? '淡水' : '海水';
+    card.querySelector('.elapsed').textContent = '立ち上げから ' + tank.elapsedDays + '日';
+    const visibility = card.querySelector('.visibility');
+    if (!publicList) {
+      visibility.textContent = tank.visibility === 'public' ? '公開' : '非公開';
+      visibility.hidden = false;
+    }
+    if (tank.latestRecordId) {
+      const photo = card.querySelector('img');
+      const fallback = card.querySelector('.cover span');
+      photo.addEventListener('load', () => { fallback.hidden = true; }, { once: true });
+      photo.addEventListener('error', () => { photo.hidden = true; }, { once: true });
+      photo.hidden = false;
+      photo.src = '/api/tanks/' + id + '/records/' + encodeURIComponent(tank.latestRecordId) + '/photo';
+    }
+    return card;
+  }
+
   async function loadTanks() {
     try {
       const response = await fetch(publicList ? '/api/tanks/public' : '/api/tanks');
@@ -37,18 +138,7 @@
       if (!response.ok) throw new Error('tank list unavailable');
       const tanks = await response.json();
       document.querySelector('#new-tank').hidden = publicList;
-      const list = document.querySelector('ul');
-      for (const tank of tanks) {
-        const item = document.createElement('li');
-        const name = document.createElement('a');
-        name.href = (publicList ? '/tanks/public/' : '/tanks/') + encodeURIComponent(tank.id);
-        name.textContent = tank.name;
-        const type = tank.waterType === 'freshwater' ? '淡水' : '海水';
-        const visibility = tank.visibility === 'public' ? '公開' : '非公開';
-        item.append(name, ' · ' + type);
-        if (!publicList) item.append(' · ' + visibility);
-        list.append(item);
-      }
+      list.replaceChildren(...tanks.map(tankCard));
       feedback.textContent = tanks.length === 0 ? (publicList ? '公開中の水槽はありません。' : '登録された水槽はありません。') : '';
     } catch {
       feedback.textContent = '水槽一覧を読み込めませんでした。';
@@ -56,3 +146,4 @@
   }
   loadTanks();
 </script>
+</html>
