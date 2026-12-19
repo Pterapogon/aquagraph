@@ -62,6 +62,15 @@
   const publicView = location.pathname.startsWith('/tanks/public/');
   const detailEndpoint = publicView ? '/api/public/tanks/' + location.pathname.split('/').at(-1) : '/api' + location.pathname;
   if (publicView) {
+    const shared = new URLSearchParams(location.search);
+    const before = shared.get('before');
+    const after = shared.get('after');
+    const validId = /^[1-9][0-9]{0,18}$/;
+    if (before && after && before !== after && validId.test(before) && validId.test(after)) {
+      const comparisonQuery = new URLSearchParams({ before, after });
+      const loginQuery = new URLSearchParams({ returnTo: location.pathname + '?' + comparisonQuery });
+      document.querySelector('#login-link').href = '/login?' + loginQuery;
+    }
     const back = document.querySelector('#tank-back');
     back.href = '/tanks/public';
     back.textContent = '公開水槽一覧へ';
