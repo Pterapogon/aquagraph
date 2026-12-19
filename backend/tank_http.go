@@ -48,7 +48,7 @@ func tankRegistrationHandler(registration tank.Registration) http.HandlerFunc {
 	}
 }
 
-func tankListHandler(list func(context.Context, [32]byte) ([]tank.Summary, error)) http.HandlerFunc {
+func tankListHandler(list func(context.Context, [32]byte) ([]tank.ListEntry, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		cookie, err := r.Cookie(sessionCookieName)
@@ -68,8 +68,22 @@ func tankListHandler(list func(context.Context, [32]byte) ([]tank.Summary, error
 		case err != nil:
 			http.Error(w, "tank list unavailable", http.StatusServiceUnavailable)
 		default:
+			type listResponse struct {
+				tank.ListEntry
+				ElapsedDays int64 `json:"elapsedDays"`
+			}
+			entries := make([]listResponse, 0, len(tanks))
+			now := time.Now()
+			for _, entry := range tanks {
+				days, err := tank.ElapsedDays(entry.StartedOn, now)
+				if err != nil {
+					http.Error(w, "tank list unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				entries = append(entries, listResponse{entry, days})
+			}
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(tanks)
+			_ = json.NewEncoder(w).Encode(entries)
 		}
 	}
 }
