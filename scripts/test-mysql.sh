@@ -393,6 +393,12 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   if ((await post(owner, "2026-02-30")).status !== 400 || (await post(owner, "2026-01-04", Buffer.from("bad"))).status !== 400) {
     throw Error("invalid growth record accepted");
   }
+  const initialList = await fetch(base + "/api/tanks", { headers: owner });
+  if (initialList.status !== 200) throw Error("tank list unavailable");
+  const initialCard = (await initialList.json()).find((entry) => entry.id === tank.id);
+  if (!initialCard || initialCard.latestRecordId !== undefined) {
+    throw Error("a tank without growth records must omit the cover record ID");
+  }
   const created = await post(owner);
   if (created.status !== 201) throw Error("growth record not created");
   const record = await created.json();
@@ -422,6 +428,18 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   const publicRecords = await publicTimeline(other);
   if (publicRecords.status !== 200 || (await publicRecords.json()).map((entry) => entry.id).join(",") !== entries.map((entry) => entry.id).join(",")) {
     throw Error("expected the same visible growth records on the public timeline");
+  }
+
+  const listedTank = async (response) => {
+    if (response.status !== 200) throw Error("tank list unavailable");
+    return (await response.json()).find((entry) => entry.id === tank.id);
+  };
+  const ownList = () => fetch(base + "/api/tanks", { headers: owner });
+  const ownCard = await listedTank(await ownList());
+  const publicCard = await listedTank(await publicTanks(other));
+  if (ownCard?.latestRecordId !== entries[0].id || publicCard?.latestRecordId !== entries[0].id ||
+      !Number.isInteger(ownCard.elapsedDays) || publicCard.elapsedDays !== ownCard.elapsedDays) {
+    throw Error("tank list must include elapsed days and the latest visible record");
   }
 
   const photoPath = path + "/" + record.id + "/photo";
@@ -476,8 +494,13 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
     throw Error("deleted growth record is visible on the public timeline");
   }
 
+  const removeLatest = await fetch(path + "/" + entries[0].id, { method: "DELETE", headers: owner });
+  if (removeLatest.status !== 204 ||
+      (await listedTank(await publicTanks(other)))?.latestRecordId !== entries[2].id) {
+    throw Error("tank card must fall back to the next photograph after deleting the cover record");
+  }
   const removedTank = await fetch(base + "/api/tanks/" + tank.id, { method: "DELETE", headers: owner });
-  if (removedTank.status !== 204 || (await fetch(remainingPhoto, { headers: owner })).status !== 404 || (await timeline(owner)).status !== 404) throw Error("photo of deleted tank remained visible");
+  if (removedTank.status !== 204 || (await fetch(path + "/" + entries[2].id + "/photo", { headers: owner })).status !== 404 || (await timeline(owner)).status !== 404) throw Error("photo of deleted tank remained visible");
   const afterDelete = await publicTanks(other);
   if (afterDelete.status !== 200 || JSON.stringify(await afterDelete.json()) !== "[]") throw Error("deleted public tank listed");
   if ((await publicDetails(other)).status !== 404 || (await publicComponents(other)).status !== 404 || (await publicTimeline(other)).status !== 404) {

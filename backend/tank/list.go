@@ -6,3 +6,9 @@ type Summary struct {
 	WaterType  string `json:"waterType"`
 	Visibility string `json:"visibility"`
 }
+
+type ListEntry struct {
+	Summary
+	StartedOn      string `json:"-"`
+	LatestRecordID *int64 `json:"latestRecordId,string,omitempty"`
+}

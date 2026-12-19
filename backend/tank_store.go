@@ -37,18 +37,22 @@ const (
 	publicTankScope = "tanks.visibility = 'public'"
 )
 
-func (s tankStore) ListOwned(ctx context.Context, digest [32]byte) ([]tank.Summary, error) {
+func (s tankStore) ListOwned(ctx context.Context, digest [32]byte) ([]tank.ListEntry, error) {
 	return s.listTanks(ctx, digest, ownedTankScope)
 }
 
-func (s tankStore) ListPublic(ctx context.Context, digest [32]byte) ([]tank.Summary, error) {
+func (s tankStore) ListPublic(ctx context.Context, digest [32]byte) ([]tank.ListEntry, error) {
 	return s.listTanks(ctx, digest, publicTankScope)
 }
 
 // scope is a fixed SQL predicate supplied by the repository methods.
-func (s tankStore) listTanks(ctx context.Context, digest [32]byte, scope string) ([]tank.Summary, error) {
+func (s tankStore) listTanks(ctx context.Context, digest [32]byte, scope string) ([]tank.ListEntry, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT tanks.id, COALESCE(tanks.name, ''), COALESCE(tanks.water_type, ''), COALESCE(tanks.visibility, '')
+		SELECT tanks.id, COALESCE(tanks.name, ''), COALESCE(tanks.water_type, ''), COALESCE(tanks.visibility, ''),
+		       COALESCE(DATE_FORMAT(tanks.started_on, '%Y-%m-%d'), ''),
+		       (SELECT records.id FROM growth_records AS records
+		        WHERE records.tank_id = tanks.id AND records.deleted_at IS NULL
+		        ORDER BY records.photographed_on DESC, records.id DESC LIMIT 1)
 		FROM account_sessions LEFT JOIN tanks ON tanks.deleted_at IS NULL AND `+scope+`
 		WHERE account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
 		ORDER BY tanks.id DESC
@@ -58,7 +62,7 @@ func (s tankStore) listTanks(ctx context.Context, digest [32]byte, scope string)
 	}
 	defer rows.Close()
 
-	tanks := make([]tank.Summary, 0)
+	tanks := make([]tank.ListEntry, 0)
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
 			return nil, err
@@ -67,8 +71,8 @@ func (s tankStore) listTanks(ctx context.Context, digest [32]byte, scope string)
 	}
 	for {
 		var id sql.NullInt64
-		var entry tank.Summary
-		if err := rows.Scan(&id, &entry.Name, &entry.WaterType, &entry.Visibility); err != nil {
+		var entry tank.ListEntry
+		if err := rows.Scan(&id, &entry.Name, &entry.WaterType, &entry.Visibility, &entry.StartedOn, &entry.LatestRecordID); err != nil {
 			return nil, err
 		}
 		if id.Valid {
