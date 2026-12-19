@@ -55,6 +55,10 @@ func Sanitize(src io.Reader) (Image, error) {
 		return Image{}, ErrInvalid
 	}
 
+	if orientation := exifOrientation(data, format); orientation != 1 {
+		pixels = orientedImage{Image: pixels, orientation: orientation}
+	}
+
 	var sanitized bytes.Buffer
 	var contentType string
 	if format == "jpeg" {
