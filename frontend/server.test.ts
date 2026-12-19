@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { setImmediate } from 'node:timers/promises';
+import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { createFrontendServer } from './server.ts';
 
@@ -92,11 +95,35 @@ test('serves the health endpoint and rejects unsupported requests', async (conte
   assert.equal(unsupported.headers.get('allow'), 'GET');
 });
 
+function pageScript(file: string) {
+  const html = readFileSync(new URL(file, import.meta.url), 'utf8');
+  return html.split('<script>')[1].split('</script>')[0];
+}
+
+async function submitLogin(loginURL: URL, responseStatus: number) {
+  let submit: ((event: { preventDefault(): void }) => Promise<void>) | undefined;
+  let destination: string | null = null;
+  const form = {
+    querySelector: () => ({}),
+    addEventListener: (_event: string, handler: typeof submit) => { submit = handler; },
+    reset() {},
+  };
+  runInNewContext(pageScript('./login.html'), {
+    URLSearchParams,
+    FormData: class { [Symbol.iterator]() { return [][Symbol.iterator](); } },
+    document: { querySelector: (selector: string) => selector === 'form' ? form : { addEventListener() {} } },
+    location: {
+      search: loginURL.search,
+      replace: (path: string) => { destination = path; },
+    },
+    fetch: async () => ({ status: responseStatus }),
+  });
+  assert.ok(submit);
+  await submit({ preventDefault() {} });
+  return destination;
+}
+
 test('successful login returns only to a local public comparison', async () => {
-  const { readFileSync } = await import('node:fs');
-  const { runInNewContext } = await import('node:vm');
-  const html = readFileSync(new URL('./login.html', import.meta.url), 'utf8');
-  const script = html.split('<script>')[1].split('</script>')[0];
   const comparison = '/tanks/public/42?before=1&after=2';
   for (const [returnTo, responseStatus, expected] of [
     [comparison, 204, comparison],
@@ -105,25 +132,56 @@ test('successful login returns only to a local public comparison', async () => {
     ['//example.org' + comparison, 204, null],
     ['/tanks/public/42?before=1&after=2&extra=3', 204, null],
   ] as const) {
-    let submit: ((event: { preventDefault(): void }) => Promise<void>) | undefined;
-    let destination = null;
-    const form = {
-      querySelector: () => ({}),
-      addEventListener: (_event: string, handler: typeof submit) => { submit = handler; },
-      reset() {},
-    };
-    runInNewContext(script, {
-      URLSearchParams,
-      FormData: class { [Symbol.iterator]() { return [][Symbol.iterator](); } },
-      document: { querySelector: (selector: string) => selector === 'form' ? form : { addEventListener() {} } },
-      location: {
-        search: '?' + new URLSearchParams({ returnTo }),
-        replace: (path: string) => { destination = path; },
-      },
-      fetch: async () => ({ status: responseStatus }),
-    });
-    assert.ok(submit);
-    await submit({ preventDefault() {} });
-    assert.equal(destination, expected, returnTo);
+    const loginURL = new URL('https://aquagraph.jp/login');
+    loginURL.searchParams.set('returnTo', returnTo);
+    assert.equal(await submitLogin(loginURL, responseStatus), expected, returnTo);
   }
+});
+
+async function openUnavailableComparison(url: URL, status: number) {
+  const requests: string[] = [];
+  const elements = new Map<string, {
+    hidden: boolean;
+    href: string;
+    textContent: string;
+    addEventListener(): void;
+  }>();
+  function querySelector(selector: string) {
+    let element = elements.get(selector);
+    if (!element) {
+      element = { hidden: true, href: '', textContent: '', addEventListener() {} };
+      elements.set(selector, element);
+    }
+    return element;
+  }
+  runInNewContext(pageScript('./tank-detail.html'), {
+    URLSearchParams,
+    location: url,
+    document: { querySelector },
+    fetch: async (path: string) => {
+      requests.push(path);
+      return { status };
+    },
+  });
+  await setImmediate();
+  return { requests, loginLink: querySelector('#login-link'), feedback: querySelector('[role=status]').textContent };
+}
+
+test('a shared comparison checks current access again after login', async () => {
+  const shared = new URL('https://aquagraph.jp/tanks/public/42?before=7&after=12');
+  const anonymous = await openUnavailableComparison(shared, 401);
+  assert.equal(anonymous.loginLink.hidden, false);
+  const loginURL = new URL(anonymous.loginLink.href, shared);
+  assert.equal(loginURL.pathname, '/login');
+  assert.equal(loginURL.searchParams.get('returnTo'), shared.pathname + shared.search);
+
+  const returned = await submitLogin(loginURL, 204);
+  assert.equal(returned, shared.pathname + shared.search);
+  assert.ok(returned);
+
+  // The owner makes the aquarium private while the visitor is signing in.
+  const privateTank = await openUnavailableComparison(new URL(returned, shared), 404);
+  assert.deepEqual(privateTank.requests, ['/api/public/tanks/42']);
+  assert.equal(privateTank.feedback, '水槽が見つかりません。');
+  assert.equal(privateTank.loginLink.hidden, true);
 });
