@@ -186,7 +186,7 @@ test('a shared comparison checks current access again after login', async () => 
   assert.equal(privateTank.loginLink.hidden, true);
 });
 
-test('tank detail switches views and updates the cover after deleting the latest record', async () => {
+test('tank detail switches views and comparison photos and updates the cover after deleting the latest record', async () => {
   class Element {
     hidden = true;
     textContent = '';
@@ -208,8 +208,13 @@ test('tank detail switches views and updates the cover after deleting the latest
       return elements.get(selector)!;
     };
     const timeline = querySelector('#growth-entries');
-    const options = { add() {}, options: [], querySelector: () => null };
-    const form = Object.assign(querySelector('#comparison-form'), { querySelectorAll: () => [options, options] });
+    const selectors = ['12', '7'].map(value => ({
+      value, add() {}, options: [], querySelector: () => ({ remove() {} }),
+    }));
+    const form = Object.assign(querySelector('#comparison-form'), {
+      querySelectorAll: () => selectors,
+      querySelector: () => querySelector('#submit-comparison'),
+    });
     const url = new URL('https://aquagraph.jp/tanks/' + (isPublic ? 'public/' : '') + '42');
     const grow = [
       { id: '12', photographedOn: '2026-01-02' },
@@ -231,10 +236,13 @@ test('tank detail switches views and updates the cover after deleting the latest
     };
     Object.assign(querySelector('#comparison-photos'), { replaceChildren() {} });
     runInNewContext(pageScript('./tank-detail.html'), {
-      URLSearchParams, location: url, document, Option: class {}, confirm: () => true,
+      URL, URLSearchParams, location: url, document, Option: class {}, confirm: () => true,
       matchMedia: () => ({ matches: false }),
       fetch: async (path: string, options?: { method: string }) => {
         if (options?.method === 'DELETE') return { status: 204 };
+        if (path.includes('/comparison?')) {
+          return { ok: true, json: async () => ({ before: grow[1], after: grow[0], days: 1 }) };
+        }
         const data = path.endsWith('/records') ? grow : path.endsWith('/components') ? [] :
           { name: '水草水槽', waterType: 'freshwater', visibility: 'public', elapsedDays: 2 };
         return { ok: true, json: async () => data };
@@ -255,6 +263,24 @@ test('tank detail switches views and updates the cover after deleting the latest
     await querySelector('#show-growth').listeners.get('click')!();
     assert.equal(querySelector('#growth-timeline').hidden, false);
     assert.equal(querySelector('#components').hidden, true);
+
+    const submit = form.listeners.get('submit') as (event: Event) => Promise<void>;
+    await submit(new Event('submit'));
+    const photos = querySelector('#comparison-photos');
+    const after = querySelector('#show-after');
+    assert.equal(querySelector('#comparison-switch').hidden, false);
+    assert.equal(photos.attributes.get('data-side'), 'before');
+    assert.equal(querySelector('#show-before').textContent, 'Before · 2026-01-01');
+    assert.equal(after.textContent, 'After · 2026-01-02');
+    assert.match(querySelector('#comparison-status').textContent, /1日/);
+    await after.listeners.get('click')!();
+    assert.equal(photos.attributes.get('data-side'), 'after');
+    assert.equal(after.attributes.get('aria-pressed'), 'true');
+    await querySelector('#show-before').listeners.get('click')!();
+    assert.equal(photos.attributes.get('data-side'), 'before');
+    await form.listeners.get('change')!();
+    assert.equal(querySelector('#comparison-switch').hidden, true);
+    assert.equal(photos.hidden, true);
 
     if (!isPublic) {
       await timeline.firstElementChild.children.at(-1)!.listeners.get('click')!();
