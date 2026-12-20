@@ -4,24 +4,79 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>成長記録を投稿 · aquagraph</title>
 <style>
-  body { font: 1rem/1.5 system-ui, sans-serif; margin: 3rem auto; padding: 0 1rem; max-width: 32rem; }
-  form, label { display: grid; gap: 0.5rem; }
-  form { gap: 1rem; }
-  input, textarea, button { font: inherit; padding: 0.5rem; min-width: 0; }
+  :root { color-scheme: dark; font: 1rem/1.5 system-ui, sans-serif; background: #151b1c; color: #f6f7f4; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  header { border-bottom: 1px solid #354646; }
+  .container { max-width: 72rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 3rem); }
+  a { color: #a7ebd7; text-underline-offset: .2em; }
+  .brand { display: inline-block; padding-block: .6rem; font-size: 1.25rem; font-weight: 750; color: #76d9bc; text-decoration: none; }
+  main { padding-block: 1.25rem 3rem; }
+  h1 { font-size: clamp(1.5rem, 4vw, 2.25rem); margin: .75rem 0 1.25rem; }
+  form, .fields, label { display: grid; min-width: 0; gap: .5rem; }
+  form, .fields { gap: 1.25rem; align-items: start; }
+  form { grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 56rem) {
+    form { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 2rem; }
+  }
+  .picker { position: relative; cursor: pointer; text-align: center; }
+  .frame {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 16 / 9;
+    position: relative;
+    border: 1px dashed #70958d;
+    border-radius: .75rem;
+    background: #1c2929;
+    overflow: hidden;
+    color: #a7ebd7;
+    font-weight: 600;
+  }
+  .frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #101818; }
+  .picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .picker:hover .frame { border-color: #76d9bc; }
+  .picker:focus-within .frame, :focus-visible { outline: 3px solid #76d9bc; outline-offset: 3px; }
+  small { color: #bdceca; font-size: .875rem; }
+  .fields input, textarea, button {
+    font: inherit;
+    width: 100%;
+    min-width: 0;
+    min-height: 3rem;
+    padding: .7rem .85rem;
+    border: 1px solid #52706b;
+    border-radius: .5rem;
+    background: #1c2929;
+  }
+  textarea { resize: vertical; }
+  button { cursor: pointer; background: #76d9bc; color: #102822; font-weight: 700; border: 0; }
+  button:disabled { opacity: .7; cursor: wait; }
+  [role=status] { margin: .75rem 0; }
+  [role=status]:empty { margin: 0; }
 </style>
-<main>
+<header><div class="container"><a class="brand" href="/tanks">aquagraph</a></div></header>
+<main class="container">
   <a href="/tanks" id="back">水槽詳細へ戻る</a>
   <h1>成長記録を投稿</h1>
   <form method="post" enctype="multipart/form-data">
-    <label>写真（JPEG・PNG・WebP、最大10 MB）
+    <label class="picker">
+      <span class="frame">
+        <span>＋ 写真を選ぶ</span>
+        <img id="preview" alt="選択した写真のプレビュー" hidden>
+      </span>
+      <span id="change-photo" hidden>写真を変更する</span>
+      <small>JPEG・PNG・WebP、最大10 MB</small>
       <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required>
     </label>
-    <label>撮影日<input type="date" name="photographedOn" required></label>
-    <label>コメント（任意）<textarea name="comment" maxlength="1000"></textarea></label>
-    <button type="submit">投稿する</button>
+    <div class="fields">
+      <label>撮影日<input type="date" name="photographedOn" required></label>
+      <label>コメント（任意）<textarea name="comment" rows="4" maxlength="1000"></textarea></label>
+      <div>
+        <button type="submit">投稿する</button>
+        <p role="status"></p>
+        <a href="/login" id="login-link" hidden>ログイン画面へ</a>
+      </div>
+    </div>
   </form>
-  <p role="status"></p>
-  <a href="/login" id="login-link" hidden>ログイン画面へ</a>
 </main>
 <script>
   const tankPath = location.pathname.split('/records/')[0];
@@ -31,23 +86,58 @@
   const button = form.querySelector('button');
   const feedback = document.querySelector('[role=status]');
 
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const data = new FormData(form);
-    if (data.get('photo').size > 10000000) {
+  const photo = form.querySelector('[name=photo]');
+  const preview = document.querySelector('#preview');
+  const changePhoto = document.querySelector('#change-photo');
+  const loginLink = document.querySelector('#login-link');
+  const maxBytes = 10000000;
+
+  function clearPreview() {
+    if (preview.src) URL.revokeObjectURL(preview.src);
+    preview.removeAttribute('src');
+    preview.hidden = true;
+    changePhoto.hidden = true;
+  }
+
+  photo.addEventListener('change', () => {
+    clearPreview();
+    feedback.textContent = '';
+    const file = photo.files[0];
+    if (!file) return;
+    if (file.size > maxBytes) {
       feedback.textContent = '10 MB以下の写真を選んでください。';
       return;
     }
-    button.disabled = true;
+    preview.src = URL.createObjectURL(file);
+    preview.hidden = false;
+    changePhoto.hidden = false;
+  });
+
+  preview.addEventListener('error', () => {
+    clearPreview();
+    feedback.textContent = 'プレビューを表示できません。写真の形式を確認してください。';
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (button.disabled) return;
+    const data = new FormData(form);
+    if (data.get('photo').size > maxBytes) {
+      feedback.textContent = '10 MB以下の写真を選んでください。';
+      return;
+    }
+    loginLink.hidden = true;
+    for (const control of form.elements) control.disabled = true;
     feedback.textContent = '投稿中です。';
     try {
       const response = await fetch(form.action, { method: 'POST', body: data });
       if (response.status === 201) {
         form.reset();
+        clearPreview();
         feedback.textContent = '成長記録を投稿しました。';
       } else if (response.status === 401) {
         feedback.textContent = '投稿するにはログインしてください。';
-        document.querySelector('#login-link').hidden = false;
+        loginLink.hidden = false;
       } else if (response.status === 404) {
         feedback.textContent = '水槽が見つかりません。';
       } else if (response.status === 413) {
@@ -60,7 +150,7 @@
     } catch {
       feedback.textContent = '投稿できませんでした。入力内容はそのまま再試行できます。';
     } finally {
-      button.disabled = false;
+      for (const control of form.elements) control.disabled = false;
     }
   });
 </script>
