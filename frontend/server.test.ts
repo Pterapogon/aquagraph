@@ -185,3 +185,84 @@ test('a shared comparison checks current access again after login', async () => 
   assert.equal(privateTank.feedback, '水槽が見つかりません。');
   assert.equal(privateTank.loginLink.hidden, true);
 });
+
+test('tank detail switches views and updates the cover after deleting the latest record', async () => {
+  class Element {
+    hidden = true;
+    textContent = '';
+    src = '';
+    alt = '';
+    children: Element[] = [];
+    attributes = new Map<string, string>();
+    listeners = new Map<string, () => void | Promise<void>>();
+    setAttribute(name: string, value: string) { this.attributes.set(name, value); }
+    removeAttribute(name: string) { if (name === 'src') this.src = ''; }
+    addEventListener(name: string, listener: () => void | Promise<void>) { this.listeners.set(name, listener); }
+    append(...children: Element[]) { this.children.push(...children); }
+    get firstElementChild() { return this.children[0]; }
+  }
+  for (const isPublic of [false, true]) {
+    const elements = new Map<string, Element>();
+    const querySelector = (selector: string) => {
+      if (!elements.has(selector)) elements.set(selector, new Element());
+      return elements.get(selector)!;
+    };
+    const timeline = querySelector('#growth-entries');
+    const options = { add() {}, options: [], querySelector: () => null };
+    const form = Object.assign(querySelector('#comparison-form'), { querySelectorAll: () => [options, options] });
+    const url = new URL('https://aquagraph.jp/tanks/' + (isPublic ? 'public/' : '') + '42');
+    const grow = [
+      { id: '12', photographedOn: '2026-01-02' },
+      { id: '7', photographedOn: '2026-01-01' },
+    ];
+    const document = {
+      querySelector(selector: string) {
+        if (selector === '#growth-entries img') return timeline.firstElementChild?.children[1];
+        return querySelector(selector);
+      },
+      getElementById: (id: string) => querySelector('#' + id),
+      createElement(tag: string) {
+        const node = new Element();
+        if (tag === 'li') {
+          return Object.assign(node, { remove() { timeline.children = timeline.children.filter((item) => item !== node); } });
+        }
+        return node;
+      },
+    };
+    Object.assign(querySelector('#comparison-photos'), { replaceChildren() {} });
+    runInNewContext(pageScript('./tank-detail.html'), {
+      URLSearchParams, location: url, document, Option: class {}, confirm: () => true,
+      matchMedia: () => ({ matches: false }),
+      fetch: async (path: string, options?: { method: string }) => {
+        if (options?.method === 'DELETE') return { status: 204 };
+        const data = path.endsWith('/records') ? grow : path.endsWith('/components') ? [] :
+          { name: '水草水槽', waterType: 'freshwater', visibility: 'public', elapsedDays: 2 };
+        return { ok: true, json: async () => data };
+      },
+    });
+    await setImmediate();
+
+    assert.equal(querySelector('.views').hidden, false);
+    assert.equal(querySelector('#growth-timeline').hidden, false);
+    assert.equal(querySelector('#components').hidden, true);
+    assert.equal(querySelector('#add-growth-record').hidden, isPublic);
+    assert.equal(querySelector('#cover-photo').src, '/api/tanks/42/records/12/photo');
+
+    await querySelector('#show-components').listeners.get('click')!();
+    assert.equal(querySelector('#components').hidden, false);
+    assert.equal(querySelector('#growth-timeline').hidden, true);
+    assert.equal(querySelector('#show-components').attributes.get('aria-pressed'), 'true');
+    await querySelector('#show-growth').listeners.get('click')!();
+    assert.equal(querySelector('#growth-timeline').hidden, false);
+    assert.equal(querySelector('#components').hidden, true);
+
+    if (!isPublic) {
+      await timeline.firstElementChild.children.at(-1)!.listeners.get('click')!();
+      assert.equal(querySelector('#cover-photo').src, '/api/tanks/42/records/7/photo');
+      assert.equal(form.hidden, true);
+      await timeline.firstElementChild.children.at(-1)!.listeners.get('click')!();
+      assert.equal(querySelector('#cover-photo').src, '');
+      assert.equal(querySelector('#cover-fallback').textContent, '写真なし');
+    }
+  }
+});
