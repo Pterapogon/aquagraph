@@ -531,3 +531,16 @@ SQL
 )
 test -n "$photo_key"
 docker run --rm --user 65532:65532 --volume "${project}_growth-photos:/photos:ro" alpine:3.23   sh -ec 'test -s "/photos/$1"; test "$(find /photos -type f | wc -l)" -eq 3' -- "$photo_key"
+
+sql() {
+  compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --batch --skip-column-names --user="$MYSQL_USER" "$MYSQL_DATABASE"'
+}
+
+sql <<'SQL'
+UPDATE tank_component_changes SET changed_at = UTC_TIMESTAMP(6) - INTERVAL 90 DAY WHERE action = 'removed';
+UPDATE tank_component_changes SET changed_at = UTC_TIMESTAMP(6) - INTERVAL 89 DAY WHERE action = 'added';
+SQL
+test "$(echo "SELECT COUNT(*) FROM tank_component_changes WHERE action='removed'" | sql)" -gt 0
+compose run --rm -T --no-deps backend maintenance
+test "$(echo "SELECT COUNT(*) FROM tank_component_changes WHERE action='removed'" | sql)" = 0
+test "$(echo "SELECT COUNT(*) FROM tank_component_changes WHERE action='added'" | sql)" -gt 0
