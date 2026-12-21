@@ -40,6 +40,9 @@ func main() {
 	mux.Handle("POST /api/sessions", protection.Handler(loginHandler(login)))
 	logout := account.Logout{Sessions: accountStore{db: db}}
 	mux.Handle("DELETE /api/sessions/current", protection.Handler(logoutHandler(logout)))
+	avatar := avatarHandler(accountStore{db: db})
+	mux.Handle("GET /api/profile/avatar", avatar)
+	mux.Handle("PUT /api/profile/avatar", protection.Handler(avatar))
 	profile := profileHandler(account.Profile{Accounts: accountStore{db: db}})
 	mux.Handle("GET /api/profile/display-name", profile)
 	mux.Handle("PUT /api/profile/display-name", protection.Handler(profile))

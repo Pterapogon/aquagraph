@@ -18,17 +18,17 @@ trap cleanup EXIT
 compose up -d --wait mysql
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '9'
+printf '%s\n' "$version" | grep -qx '10'
 
 compose rm -sf mysql
 compose up -d --wait mysql
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '9'
+printf '%s\n' "$version" | grep -qx '10'
 
 compose run --rm -T migrate down 1
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '9'
+printf '%s\n' "$version" | grep -qx '10'
 
 compose up --build -d backend
 compose run --build --rm -T --no-deps frontend node -e '
@@ -77,6 +77,18 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
     body: JSON.stringify({ displayName }),
   });
   if ((await update("Anonymous")).status !== 401) throw Error("anonymous update should fail");
+  const avatar = (headers, body) => fetch("http://backend:8080/api/profile/avatar", {
+    headers, method: body ? "PUT" : "GET", body,
+  });
+  const owner = { Cookie: cookie };
+  const webp = Buffer.from("UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAEAdQlFKUp3+BiOh/AAA=", "base64");
+  if ((await avatar()).status !== 401 || (await avatar(owner)).status !== 204) throw Error("optional avatar");
+  if ((await avatar({ ...owner, Origin: "https://example.org" }, webp)).status !== 403) throw Error("cross-origin avatar");
+  if ((await avatar(owner, webp)).status !== 204) throw Error("avatar upload");
+  if ((await avatar(owner, "bad")).status !== 400) throw Error("invalid avatar");
+  const image = await avatar(owner);
+  if (image.status !== 200 || image.headers.get("content-type") !== "image/png") throw Error("avatar read");
+  if ((await avatar(owner, await image.arrayBuffer())).status !== 204) throw Error("avatar replacement");
   const initial = await profile({ Cookie: cookie });
   if (initial.status !== 200 || (await initial.json()).displayName !== "") throw Error("expected an empty initial display name");
   if ((await update(" ", { Cookie: cookie })).status !== 400) throw Error("blank display name should fail");

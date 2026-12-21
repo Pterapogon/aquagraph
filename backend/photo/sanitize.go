@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"io"
 
+	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp" // Register the WebP decoder.
 )
 
@@ -30,6 +31,14 @@ type Image struct {
 
 // Sanitize decodes an upload and encodes its pixels into a new JPEG or PNG.
 func Sanitize(src io.Reader) (Image, error) {
+	return sanitize(src, 0)
+}
+
+func Avatar(src io.Reader) (Image, error) {
+	return sanitize(src, 512)
+}
+
+func sanitize(src io.Reader, maxSide int) (Image, error) {
 	data, err := io.ReadAll(io.LimitReader(src, MaxUploadBytes+1))
 	if err != nil {
 		return Image{}, err
@@ -57,6 +66,16 @@ func Sanitize(src io.Reader) (Image, error) {
 
 	if orientation := exifOrientation(data, format); orientation != 1 {
 		pixels = orientedImage{Image: pixels, orientation: orientation}
+	}
+
+	bounds = pixels.Bounds()
+	longest := max(bounds.Dx(), bounds.Dy())
+	if maxSide > 0 && longest > maxSide {
+		width := max(1, bounds.Dx()*maxSide/longest)
+		height := max(1, bounds.Dy()*maxSide/longest)
+		dst := image.NewRGBA(image.Rect(0, 0, width, height))
+		draw.ApproxBiLinear.Scale(dst, dst.Bounds(), pixels, bounds, draw.Src, nil)
+		pixels = dst
 	}
 
 	var sanitized bytes.Buffer
