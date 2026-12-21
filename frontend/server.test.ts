@@ -100,6 +100,53 @@ function pageScript(file: string) {
   return html.split('<script>')[1].split('</script>')[0];
 }
 
+test('growth posting keeps the selected photo for retry and clears it on success', async () => {
+  const photo = Object.assign(new EventTarget(), { files: [{ size: 10000001 }], disabled: false });
+  const preview = Object.assign(new EventTarget(), {
+    src: '', hidden: true, removeAttribute() { this.src = ''; },
+  });
+  const button = { disabled: false };
+  const status = { textContent: '' };
+  const form = Object.assign(new EventTarget(), {
+    elements: [photo, button],
+    querySelector: (selector: string) => selector === 'button' ? button : photo,
+    reset() { photo.files = []; },
+  });
+  const elements = new Map<string, object>([
+    ['form', form], ['#preview', preview], ['[role=status]', status],
+  ]);
+  let attempts = 0;
+  const revoked: string[] = [];
+  runInNewContext(pageScript('./growth-new.html'), {
+    location: { pathname: '/tanks/42/records/new' },
+    document: { querySelector: (selector: string) => elements.get(selector) ?? {} },
+    URL: { createObjectURL: () => 'blob:photo', revokeObjectURL: (url: string) => revoked.push(url) },
+    FormData: class { get() { return photo.files[0]; } },
+    fetch: async () => ({ status: ++attempts === 1 ? 503 : 201 }),
+  });
+  photo.dispatchEvent(new Event('change'));
+  form.dispatchEvent(new Event('submit'));
+  assert.equal(attempts, 0);
+  assert.match(status.textContent, /10 MB/);
+  photo.files = [{ size: 10000000 }];
+  photo.dispatchEvent(new Event('change'));
+  assert.equal(preview.hidden, false);
+  form.dispatchEvent(new Event('submit'));
+  assert.equal(photo.disabled, true);
+  form.dispatchEvent(new Event('submit'));
+  await setImmediate();
+  assert.equal(attempts, 1);
+  assert.equal(button.disabled, false);
+  assert.match(status.textContent, /再試行/);
+  assert.equal(preview.src, 'blob:photo');
+  form.dispatchEvent(new Event('submit'));
+  await setImmediate();
+  assert.equal(attempts, 2);
+  assert.equal(preview.hidden, true);
+  assert.deepEqual(revoked, ['blob:photo']);
+  assert.match(status.textContent, /投稿しました/);
+});
+
 async function submitLogin(loginURL: URL, responseStatus: number) {
   let submit: ((event: { preventDefault(): void }) => Promise<void>) | undefined;
   let destination: string | null = null;
