@@ -306,7 +306,9 @@
         const list = document.createElement('ul');
         for (const item of items) {
           const entry = document.createElement('li');
-          entry.textContent = item.name;
+          const unit = item.category === 'livestock' ? (item.quantity ? '匹' : '') : item.unit;
+          const amount = [item.quantity, unit].filter(Boolean).join('');
+          entry.textContent = [item.name, item.kind, item.manufacturer, item.model, amount].filter(Boolean).join(' · ');
           if (item.memo) {
             const memo = document.createElement('div');
             memo.textContent = item.memo;

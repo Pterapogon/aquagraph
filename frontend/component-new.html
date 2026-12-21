@@ -7,8 +7,8 @@
   body { font: 1rem/1.5 system-ui, sans-serif; margin: 3rem auto; padding: 0 1rem; max-width: 32rem; }
   form, label { display: grid; gap: 0.5rem; }
   form { gap: 1rem; }
-  form[hidden] { display: none; }
-  input, select, textarea, button { font: inherit; padding: 0.5rem; }
+  [hidden] { display: none; }
+  input, select, textarea, button { min-width: 0; font: inherit; padding: 0.5rem; }
 </style>
 <main>
   <a href="/tanks" id="back">水槽詳細へ戻る</a>
@@ -24,7 +24,12 @@
         <option value="hardscape">レイアウト素材</option>
       </select>
     </label>
+    <label>種別（任意）<input name="kind" maxlength="100"></label>
     <label>名称<input name="name" maxlength="100" required></label>
+    <label data-for="equipment">メーカー（任意）<input name="manufacturer" maxlength="100"></label>
+    <label data-for="equipment">型番（任意）<input name="model" maxlength="100"></label>
+    <label data-for="livestock plant coral hardscape"><span id="quantity-label">数量（任意）</span><input name="quantity" type="number" min="0"></label>
+    <label data-for="plant coral hardscape">単位（任意）<input name="unit" maxlength="100"></label>
     <label>メモ（任意）<textarea name="memo" maxlength="1000"></textarea></label>
     <button type="submit">追加する</button>
   </form>
@@ -43,6 +48,19 @@
   const button = form.querySelector('button');
   const feedback = document.querySelector('[role=status]');
   const removeButton = document.querySelector('#remove-component');
+
+  function showFields() {
+    const category = form.elements.category.value;
+    for (const label of form.querySelectorAll('[data-for]')) {
+      label.hidden = !label.dataset.for.split(' ').includes(category);
+      label.querySelector('input').disabled = label.hidden;
+    }
+    const counting = category === 'livestock';
+    document.querySelector('#quantity-label').textContent = counting ? '個体数（任意）' : '数量（任意）';
+    form.elements.quantity.step = counting ? '1' : 'any';
+  }
+  form.elements.category.addEventListener('change', showFields);
+  showFields();
 
   async function loadForm() {
     if (!editing) {
@@ -70,9 +88,10 @@
         feedback.textContent = '構成項目が見つかりません。';
         return;
       }
-      for (const name of ['category', 'name', 'memo']) {
-        form.elements.namedItem(name).value = item[name];
+      for (const name of ['category', 'name', 'memo', 'kind', 'manufacturer', 'model', 'quantity', 'unit']) {
+        form.elements.namedItem(name).value = item[name] ?? "";
       }
+      showFields();
       feedback.textContent = '';
       form.hidden = false;
       removeButton.hidden = false;
@@ -98,6 +117,7 @@
           break;
         case 201:
           form.reset();
+          showFields();
           feedback.textContent = '構成項目を追加しました。';
           break;
         case 400:
