@@ -4,17 +4,21 @@ cd "$(dirname "$0")/.."
 
 project="aquagraph-https-test-$$"
 export AQUAGRAPH_HTTPS_PORT=0
+export MYSQL_DATABASE=aquagraph MYSQL_USER=aquagraph
+export MYSQL_PASSWORD="testUser${project##*-}" MYSQL_ROOT_PASSWORD="testRoot${project##*-}"
 cert_dir=$(mktemp -d)
 compose() {
   docker compose -p "$project" "$@"
 }
 
 cleanup() {
-  compose down -v
+  compose --profile database down -v
   rm -rf "$cert_dir"
 }
 trap cleanup EXIT
 
+compose up -d --wait mysql
+compose run --rm -T migrate up
 compose up --build -d nginx
 for attempt in 1 2 3 4 5; do
   if compose cp nginx:/etc/nginx/certs/aquagraph.crt "$cert_dir/aquagraph.crt" 2>/dev/null; then
@@ -32,3 +36,7 @@ result=$(docker run --rm --network "${project}_default" \
   --retry 5 --retry-connrefused --cacert /certs/aquagraph.crt \
   --connect-to aquagraph.jp:443:nginx:443 https://aquagraph.jp/healthz)
 test "$result" = ok
+
+docker run --rm -i --network "${project}_default" \
+  --mount "type=bind,src=$cert_dir,dst=/certs,readonly" \
+  node:24-alpine node --input-type=module < scripts/https-user-flows.mjs
