@@ -18,17 +18,17 @@ trap cleanup EXIT
 compose up -d --wait mysql
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '10'
+printf '%s\n' "$version" | grep -qx '11'
 
 compose rm -sf mysql
 compose up -d --wait mysql
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '10'
+printf '%s\n' "$version" | grep -qx '11'
 
 compose run --rm -T migrate down 1
 compose run --rm -T migrate up
 version=$(compose run --rm -T migrate version 2>&1)
-printf '%s\n' "$version" | grep -qx '10'
+printf '%s\n' "$version" | grep -qx '11'
 
 compose up --build -d backend
 compose run --build --rm -T --no-deps frontend node -e '
@@ -377,10 +377,12 @@ compose run --rm -T --no-deps frontend node --input-type=module -e '
   if (visible.status !== 200 || (await visible.json()).name !== "Planted") throw Error("public tank detail missing");
   const addPublicComponent = await fetch(base + "/api/tanks/" + tank.id + "/components", {
     method: "POST", headers: { ...owner, "Content-Type": "application/json" },
-    body: JSON.stringify({ category: "plant", name: "Java fern" }),
+    body: JSON.stringify({ category: "plant", name: "Java fern", kind: "fern", quantity: "1.5", unit: "kg" }),
   });
   const publicItems = await publicComponents(other);
-  if (addPublicComponent.status !== 201 || publicItems.status !== 200 || (await publicItems.json())[0]?.name !== "Java fern") {
+  const plant = (await publicItems.json())[0];
+  if (plant?.kind !== "fern" || plant.quantity !== "1.5" || plant.unit !== "kg") throw Error("missing component fields");
+  if (addPublicComponent.status !== 201 || publicItems.status !== 200 || plant?.name !== "Java fern") {
     throw Error("current public components missing");
   }
 

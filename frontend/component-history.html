@@ -27,7 +27,8 @@
     if (!snapshot) return;
     const content = document.createElement('p');
     const memo = snapshot.memo ? '\n' + snapshot.memo : '';
-    content.textContent = label + '　' + categories[snapshot.category] + ' · ' + snapshot.name + memo;
+    const fields = [snapshot.name, snapshot.kind, snapshot.manufacturer, snapshot.model, snapshot.quantity, snapshot.unit];
+    content.textContent = label + '　' + categories[snapshot.category] + ' · ' + fields.filter(Boolean).join(' · ') + memo;
     entry.append(content);
   }
   async function loadHistory() {
