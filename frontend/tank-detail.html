@@ -4,7 +4,35 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>水槽の詳細 · aquagraph</title>
 <style>
-  body { font: 1rem/1.5 system-ui, sans-serif; margin: 3rem auto; padding: 0 1rem; max-width: 32rem; overflow-wrap: anywhere; }
+  :root { color-scheme: dark; font: 1rem/1.5 system-ui, sans-serif; background: #151b1c; color: #f6f7f4; }
+  body { margin: 0; overflow-wrap: anywhere; }
+  [hidden] { display: none !important; }
+  a { color: #a7ebd7; }
+  :focus-visible { outline: 3px solid #76d9bc; outline-offset: 3px; }
+  .container { max-width: 78rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 3rem); }
+  header { border-bottom: 1px solid #354646; }
+  .brand { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: 1.25rem; font-weight: 750; color: #76d9bc; text-decoration: none; }
+  main { padding-block: 1.5rem 3rem; }
+  .heading, .actions, .views { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
+  .heading { margin-block: .75rem; }
+  h1 { margin: 0; font-size: clamp(1.5rem, 4vw, 2.5rem); }
+  #elapsed-days { color: #c3cecb; }
+  .actions { margin-block: .75rem; }
+  .primary { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 1rem; border-radius: .5rem; background: #76d9bc; color: #102822; text-decoration: none; font-weight: 700; }
+  .overview { display: grid; gap: 1rem; }
+  .cover { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: .75rem; overflow: hidden; background: #243536; color: #c3cecb; }
+  .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  #tank-facts { align-self: start; padding: .75rem 1rem; border: 1px solid #3b4d4d; border-radius: .75rem; background: #1c2929; }
+  summary { cursor: pointer; min-height: 2.75rem; align-content: center; font-weight: 700; }
+  @media (min-width: 56rem) { .overview { grid-template-columns: minmax(0, 3fr) minmax(15rem, 1fr); } }
+  .views { margin-top: 1rem; border-bottom: 1px solid #3b4d4d; }
+  button, input, select { font: inherit; max-width: 100%; }
+  button { min-height: 2.75rem; cursor: pointer; }
+  .views button { padding-inline: .75rem; border: 0; border-bottom: 3px solid transparent; background: transparent; color: inherit; }
+  .views button[aria-pressed="true"] { border-bottom-color: #76d9bc; color: #a7ebd7; font-weight: 700; }
+  #comparison-form label { display: inline-grid; max-width: 100%; margin: 0 .5rem .5rem 0; }
+  #comparison-url { width: min(100%, 30rem); box-sizing: border-box; }
+  #delete-tank { margin-top: 2rem; }
   #growth-entries { list-style: none; padding: 0; }
   #growth-entries li { margin-bottom: 1.5rem; }
   #growth-entries img { display: block; max-width: 100%; max-height: 32rem; }
@@ -16,26 +44,41 @@
   dt { font-weight: bold; margin-top: 0.75rem; }
   dd { margin-left: 0; white-space: pre-wrap; }
 </style>
-<main>
+<header><div class="container"><a class="brand" href="/tanks">aquagraph</a></div></header>
+<main class="container">
   <a href="/tanks" id="tank-back">自分の水槽一覧へ</a>
-  <h1>水槽の詳細</h1>
-  <a id="edit-tank" hidden>基本情報を編集する</a>
-  <a id="add-component" hidden>構成項目を追加する</a>
-  <a id="add-growth-record" hidden>成長記録を投稿する</a>
+  <div class="heading">
+    <h1>水槽の詳細</h1>
+    <span id="elapsed-days" aria-label="経過日数"></span>
+    <a class="primary" id="add-growth-record" hidden>＋ 記録を追加</a>
+  </div>
   <p role="status">読み込み中です。</p>
   <a href="/login" id="login-link" hidden>ログイン画面へ</a>
-  <dl hidden>
-    <dt>区分</dt><dd id="water-type"></dd>
-    <dt>公開状態</dt>
-    <dd><span id="visibility"></span> <button hidden type="button" id="toggle-visibility"></button></dd>
-    <dt>立ち上げ日</dt><dd id="started-on"></dd>
-    <dt>経過日数</dt><dd id="elapsed-days"></dd>
-    <dt>サイズ（幅 × 奥行き × 高さ）</dt><dd id="size"></dd>
-    <dt>説明</dt><dd id="description"></dd>
-  </dl>
+  <div class="overview" hidden>
+    <div class="cover"><span id="cover-fallback">写真を読み込み中です。</span><img id="cover-photo" alt="" hidden></div>
+    <details id="tank-facts">
+      <summary>水槽の基本情報</summary>
+      <dl>
+        <dt>区分</dt><dd id="water-type"></dd>
+        <dt>公開状態</dt>
+        <dd><span id="visibility"></span> <button hidden type="button" id="toggle-visibility"></button></dd>
+        <dt>立ち上げ日</dt><dd id="started-on"></dd>
+        <dt>サイズ（幅 × 奥行き × 高さ）</dt><dd id="size"></dd>
+        <dt>説明</dt><dd id="description"></dd>
+      </dl>
+      <a id="edit-tank" hidden>基本情報を編集する</a>
+    </details>
+  </div>
+  <div class="views" role="group" aria-label="水槽の詳細表示" hidden>
+    <button type="button" id="show-growth" aria-controls="growth-timeline" aria-pressed="true">成長記録</button>
+    <button type="button" id="show-components" aria-controls="components" aria-pressed="false">構成</button>
+  </div>
   <section id="components" hidden>
     <h2>現在の構成</h2>
-    <a id="component-history" hidden>構成変更履歴を見る</a>
+    <div class="actions">
+      <a id="add-component" hidden>構成項目を追加する</a>
+      <a id="component-history" hidden>構成変更履歴を見る</a>
+    </div>
     <p id="component-status" role="status">読み込み中です。</p>
     <div id="component-groups"></div>
   </section>
@@ -80,7 +123,47 @@
 
   const visibilityButton = document.querySelector('#toggle-visibility');
   const deleteButton = document.querySelector('#delete-tank');
+  const overview = document.querySelector('.overview');
+  const cover = document.querySelector('#cover-photo');
+  const coverFallback = document.querySelector('#cover-fallback');
+  const views = document.querySelector('.views');
+  const growthView = document.querySelector('#growth-timeline');
+  const componentsView = document.querySelector('#components');
+  const growthTab = document.querySelector('#show-growth');
+  const componentsTab = document.querySelector('#show-components');
   let currentVisibility;
+
+  function selectView(showGrowth) {
+    growthView.hidden = !showGrowth;
+    componentsView.hidden = showGrowth;
+    growthTab.setAttribute('aria-pressed', String(showGrowth));
+    componentsTab.setAttribute('aria-pressed', String(!showGrowth));
+  }
+
+  growthTab.addEventListener('click', () => selectView(true));
+  componentsTab.addEventListener('click', () => selectView(false));
+  cover.addEventListener('load', () => {
+    cover.hidden = false;
+    coverFallback.hidden = true;
+  });
+  cover.addEventListener('error', () => {
+    cover.hidden = true;
+    coverFallback.hidden = false;
+    coverFallback.textContent = '写真を表示できません。';
+  });
+
+  function updateCover() {
+    const latest = document.querySelector('#growth-entries img');
+    cover.hidden = true;
+    coverFallback.hidden = false;
+    coverFallback.textContent = latest ? '写真を読み込み中です。' : '写真なし';
+    if (latest) {
+      cover.alt = latest.alt;
+      cover.src = latest.src;
+    } else {
+      cover.removeAttribute('src');
+    }
+  }
 
   deleteButton.addEventListener('click', async () => {
     if (!confirm('この水槽を削除しますか？削除後は、水槽と紐づく記録を閲覧できなくなります。')) return;
@@ -128,7 +211,7 @@
         document.querySelector('#login-link').hidden = false;
       } else if (response.status === 404) {
         feedback.textContent = '水槽が見つかりません。';
-        document.querySelector('dl').hidden = true;
+        document.querySelector('#tank-facts').hidden = true;
       } else {
         throw new Error('visibility update unavailable');
       }
@@ -272,11 +355,13 @@
     try {
       const response = await fetch(endpoint);
       if (response.status === 401) {
+        coverFallback.textContent = '写真を表示できません。';
         status.textContent = '成長記録を見るにはログインしてください。';
         document.querySelector('#login-link').hidden = false;
         return;
       }
       if (response.status === 404) {
+        coverFallback.textContent = '写真を表示できません。';
         status.textContent = '水槽が見つかりません。';
         return;
       }
@@ -319,7 +404,9 @@
             try {
               const response = await fetch(endpoint + '/' + encodeURIComponent(record.id), { method: 'DELETE' });
               if (response.status === 204) {
+                const wasCover = item === list.firstElementChild;
                 item.remove();
+                if (wasCover) updateCover();
                 for (const selector of selectors) {
                   selector.querySelector('option[value="' + record.id + '"]')?.remove();
                 }
@@ -344,6 +431,7 @@
         }
         list.append(item);
       }
+      updateCover();
       status.textContent = records.length === 0 ? '成長記録はまだありません。' : '';
       const shared = new URLSearchParams(location.search);
       if (publicView && (shared.has('before') || shared.has('after'))) {
@@ -359,6 +447,7 @@
         comparisonForm.requestSubmit();
       }
     } catch {
+      coverFallback.textContent = '写真を表示できません。';
       status.textContent = '成長記録を読み込めませんでした。';
     }
   }
@@ -381,11 +470,12 @@
       show('water-type', tank.waterType === 'freshwater' ? '淡水' : '海水');
       showVisibility(tank.visibility);
       show('started-on', tank.startedOn);
-      show('elapsed-days', tank.elapsedDays < 0 ? '立ち上げまであと' + (-tank.elapsedDays) + '日' : tank.elapsedDays + '日');
+      show('elapsed-days', tank.elapsedDays < 0 ? '立ち上げまであと' + (-tank.elapsedDays) + '日' : '立ち上げから ' + tank.elapsedDays + '日');
       const size = tank.size;
       show('size', size ? [size.widthCm, size.depthCm, size.heightCm].join(' × ') + ' cm' : '未登録');
       show('description', tank.description || '未登録');
-      document.querySelector('dl').hidden = false;
+      overview.hidden = false;
+      document.querySelector('#tank-facts').open = matchMedia('(min-width: 56rem)').matches;
       if (!publicView) {
         visibilityButton.hidden = false;
         document.querySelector('#component-history').hidden = false;
@@ -401,9 +491,9 @@
         document.querySelector('#component-history').href = location.pathname + '/component-history';
         deleteButton.hidden = false;
       }
-      document.querySelector('#components').hidden = false;
+      views.hidden = false;
+      selectView(true);
       loadComponents();
-      document.querySelector('#growth-timeline').hidden = false;
       loadGrowthTimeline();
       feedback.textContent = '';
     } catch {
