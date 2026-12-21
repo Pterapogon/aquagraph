@@ -30,17 +30,70 @@
   button { min-height: 2.75rem; cursor: pointer; }
   .views button { padding-inline: .75rem; border: 0; border-bottom: 3px solid transparent; background: transparent; color: inherit; }
   .views button[aria-pressed="true"] { border-bottom-color: #76d9bc; color: #a7ebd7; font-weight: 700; }
-  #comparison-form label { display: inline-grid; max-width: 100%; margin: 0 .5rem .5rem 0; }
-  #comparison-url { width: min(100%, 30rem); box-sizing: border-box; }
+  #comparison-form, #comparison-share {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: end;
+    gap: .75rem;
+    padding: 1rem;
+    background: #1c2929;
+    border: 1px solid #3b4d4d;
+    border-radius: .75rem;
+  }
+  #comparison-share { margin-top: 1rem; }
+  #comparison-form label, #comparison-share label {
+    display: grid;
+    gap: .375rem;
+    min-width: 0;
+    color: #c3cecb;
+  }
+  #comparison-form select, #comparison-url, #comparison-form button, #copy-comparison {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    min-height: 2.875rem;
+    border-radius: .5rem;
+    padding-inline: .75rem;
+    border: 1px solid #52706b;
+    background: #151b1c;
+    color: inherit;
+    text-overflow: ellipsis;
+  }
+  #comparison-form button, #copy-comparison { color: #102822; background: #76d9bc; font-weight: 700; border: 0; }
+  #comparison-form button:disabled { opacity: .7; cursor: wait; }
+  #share-status { grid-column: 1 / -1; margin: 0; }
+  #share-status:empty, #comparison-status:empty { display: none; }
+  #comparison-status { text-align: center; font-weight: 600; }
+  #comparison-switch { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .75rem; }
+  #comparison-switch button {
+    background: #1c2929;
+    border: 1px solid #52706b;
+    color: #c3cecb;
+    border-radius: .5rem;
+    padding: .5rem;
+    font-size: .875rem;
+  }
+  #comparison-switch button[aria-pressed="true"] { background: #304b48; border-color: #76d9bc; color: #a7ebd7; font-weight: 700; }
+  #comparison-photos { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+  #comparison-photos figure { margin: 0; }
+  #comparison-photos img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #101818; border-radius: .75rem; }
+  #comparison-photos figcaption { padding-top: .5rem; text-align: center; color: #c3cecb; }
+  @media (width < 44rem) {
+    #comparison-photos[data-side="before"] figure:last-child,
+    #comparison-photos[data-side="after"] figure:first-child,
+    #comparison-photos figcaption { display: none; }
+  }
+  @media (min-width: 44rem) {
+    #comparison-form { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+    #comparison-share { grid-template-columns: minmax(0, 1fr) auto; }
+    #comparison-switch { display: none; }
+    #comparison-photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   #delete-tank { margin-top: 2rem; }
   #growth-entries { list-style: none; padding: 0; }
   #growth-entries li { margin-bottom: 1.5rem; }
   #growth-entries img { display: block; max-width: 100%; max-height: 32rem; }
   #growth-entries p { white-space: pre-wrap; }
-  #comparison-photos:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-  #comparison-photos figure { margin: 0; }
-  #comparison-photos img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
-  @media (max-width: 35rem) { #comparison-photos:not([hidden]) { grid-template-columns: 1fr; } }
   dt { font-weight: bold; margin-top: 0.75rem; }
   dd { margin-left: 0; white-space: pre-wrap; }
 </style>
@@ -91,6 +144,10 @@
       <button type="submit">写真を比較する</button>
     </form>
     <p id="comparison-status" role="status"></p>
+    <div id="comparison-switch" role="group" aria-label="表示する写真" hidden>
+      <button type="button" id="show-before" aria-controls="comparison-photos"></button>
+      <button type="button" id="show-after" aria-controls="comparison-photos"></button>
+    </div>
     <div id="comparison-photos" hidden></div>
     <div id="comparison-share" hidden>
       <label>比較の共有リンク <input type="url" id="comparison-url" readonly></label>
@@ -294,7 +351,21 @@
     return '/api/tanks/' + encodeURIComponent(tankId) + '/records/' + encodeURIComponent(id) + '/photo';
   }
 
+  const comparisonSwitch = document.querySelector('#comparison-switch');
+  const beforeButton = document.querySelector('#show-before');
+  const afterButton = document.querySelector('#show-after');
+
+  function selectPhoto(side) {
+    comparisonPhotos.setAttribute('data-side', side);
+    beforeButton.setAttribute('aria-pressed', String(side === 'before'));
+    afterButton.setAttribute('aria-pressed', String(side === 'after'));
+  }
+
+  beforeButton.addEventListener('click', () => selectPhoto('before'));
+  afterButton.addEventListener('click', () => selectPhoto('after'));
+
   function clearComparison() {
+    comparisonSwitch.hidden = true;
     comparisonPhotos.hidden = true;
     comparisonPhotos.replaceChildren();
     comparisonShare.hidden = true;
@@ -323,16 +394,22 @@
       if (first.value !== query.get('before') || second.value !== query.get('after')) return;
       if (!first.querySelector('option[value="' + comparison.before.id + '"]') ||
           !second.querySelector('option[value="' + comparison.after.id + '"]')) return;
-      for (const [label, record] of [['Before', comparison.before], ['After', comparison.after]]) {
+      for (const [label, record, control] of [
+        ['Before', comparison.before, beforeButton],
+        ['After', comparison.after, afterButton],
+      ]) {
         const figure = document.createElement('figure');
         const photo = document.createElement('img');
         const caption = document.createElement('figcaption');
         photo.src = growthPhotoURL(record.id);
         photo.alt = record.photographedOn + 'に撮影した水槽';
         caption.textContent = label + ' · ' + record.photographedOn;
+        control.textContent = caption.textContent;
         figure.append(photo, caption);
         comparisonPhotos.append(figure);
       }
+      selectPhoto('before');
+      comparisonSwitch.hidden = false;
       comparisonPhotos.hidden = false;
       comparisonStatus.textContent = '撮影日の差は' + comparison.days + '日です。';
       if (currentVisibility === 'public') {
