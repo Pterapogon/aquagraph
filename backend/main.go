@@ -70,7 +70,7 @@ func main() {
 	mux.Handle("PUT /api/tanks/{tankId}/components/{componentId}", protection.Handler(componentEditHandler(tank.ComponentEditing{Tanks: tankStore{db: db}})))
 	mux.Handle("DELETE /api/tanks/{tankId}/components/{componentId}", protection.Handler(componentDeleteHandler(tankStore{db: db})))
 	owner := tankStore{db: db}
-	records := growthStore{tanks: owner, photoDirectory: "/var/lib/aquagraph/photos"}
+	records := growthStore{tanks: owner, photoDirectory: photoDirectory}
 	mux.Handle("POST /api/tanks/{tankId}/records", protection.Handler(growthPostHandler(owner, growth.Posting{Records: records})))
 	mux.Handle("GET /api/tanks/{tankId}/records", growthTimelineHandler(records.ListOwnedRecords))
 	mux.Handle("GET /api/public/tanks/{tankId}/records", growthTimelineHandler(records.ListPublicRecords))
