@@ -107,7 +107,7 @@ curl --noproxy aquagraph.jp --cacert ./aquagraph.crt https://aquagraph.jp/health
 
 成功時は `ok` が表示されます。ブラウザで確認する場合は、書き出した証明書を開発マシンで信頼してから `https://aquagraph.jp/healthz` を開きます。秘密鍵はDockerボリューム内に保存されます。
 
-停止は `docker compose -p aquagraph stop nginx`、Dockerでの検証は `sh scripts/test-https.sh` です。
+停止は `docker compose -p aquagraph stop nginx`、Dockerでの検証は `sh scripts/test-https.sh` です。 テスト専用のMySQLを起動し、証明書を検証した上で所有者・別ユーザー・未ログインの写真投稿、共有比較、非公開化、削除後のアクセスを確認します。
 
 ### CI
 
