@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"io"
 	"log"
@@ -33,6 +34,13 @@ func main() {
 	}
 	db := sql.OpenDB(connector)
 	defer db.Close()
+	if len(os.Args) == 2 && os.Args[1] == "maintenance" {
+		if err := maintain(context.Background(), db); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	go runDaily(db)
 	registration := account.Registration{Accounts: accountStore{db: db}, HashPassword: hashPassword}
 	protection := http.NewCrossOriginProtection()
 	mux.Handle("POST /api/accounts", protection.Handler(registrationHandler(registration)))

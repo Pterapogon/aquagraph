@@ -185,6 +185,7 @@ func (s tankStore) ListOwnedComponentChanges(ctx context.Context, digest [32]byt
 		FROM account_sessions
 		LEFT JOIN tanks ON tanks.owner_id = account_sessions.account_id AND tanks.id = ? AND tanks.deleted_at IS NULL
 		LEFT JOIN tank_component_changes AS change_row ON change_row.tank_id = tanks.id
+          AND change_row.changed_at > UTC_TIMESTAMP(6) - INTERVAL 90 DAY
 		WHERE account_sessions.token_digest = ? AND account_sessions.expires_at > UTC_TIMESTAMP(6)
 		ORDER BY change_row.changed_at DESC, change_row.id DESC
 	`, tankID, digest[:])
