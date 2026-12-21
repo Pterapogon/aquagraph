@@ -544,3 +544,21 @@ test "$(echo "SELECT COUNT(*) FROM tank_component_changes WHERE action='removed'
 compose run --rm -T --no-deps backend maintenance
 test "$(echo "SELECT COUNT(*) FROM tank_component_changes WHERE action='removed'" | sql)" = 0
 test "$(echo "SELECT COUNT(*) FROM tank_component_changes WHERE action='added'" | sql)" -gt 0
+
+# Within the grace period, all three photographs must still exist.
+test "$(echo 'SELECT COUNT(*) FROM growth_records' | sql)" = 3
+sql <<'SQL'
+UPDATE growth_records SET deleted_at = UTC_TIMESTAMP(6) - INTERVAL 30 DAY WHERE comment = 'first growth photo';
+UPDATE tanks SET deleted_at = UTC_TIMESTAMP(6) - INTERVAL 29 DAY WHERE name = 'Planted';
+SQL
+compose run --rm -T --no-deps backend maintenance
+test "$(echo 'SELECT COUNT(*) FROM growth_records' | sql)" = 2
+docker run --rm --volume "${project}_growth-photos:/photos:ro" alpine:3.23 sh -ec 'test ! -e "/photos/$1"' -- "$photo_key"
+sql <<'SQL'
+UPDATE tanks SET deleted_at = UTC_TIMESTAMP(6) - INTERVAL 30 DAY WHERE name = 'Planted';
+SQL
+compose run --rm -T --no-deps backend maintenance
+compose run --rm -T --no-deps backend maintenance
+test "$(echo "SELECT COUNT(*) FROM tanks WHERE name='Planted'" | sql)" = 0
+test "$(echo 'SELECT COUNT(*) FROM growth_records' | sql)" = 0
+docker run --rm --volume "${project}_growth-photos:/photos:ro" alpine:3.23 sh -ec 'test -z "$(find /photos -type f)"'

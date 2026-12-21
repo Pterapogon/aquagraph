@@ -22,5 +22,8 @@ func runDaily(db *sql.DB) {
 
 func maintain(ctx context.Context, db *sql.DB) error {
 	_, err := db.ExecContext(ctx, "DELETE FROM tank_component_changes WHERE changed_at <= UTC_TIMESTAMP(6) - INTERVAL 90 DAY")
-	return err
+	if err != nil {
+		return err
+	}
+	return purgeDeleted(ctx, db)
 }
