@@ -2,116 +2,157 @@
 
 aquagraph は、水槽の変化を記録し、振り返り、共有するための Web サービスです。淡水・海水の水槽を対象に、機材や生体などの構成と、写真・コメントによる成長記録を残します。同じ水槽の写真を2枚並べて、立ち上げからの変化や、トラブルから改善するまでの過程を振り返れます。水槽の公開範囲は所有者が設定します。
 
-## 開発環境の構築
+## 初回セットアップ
 
-Docker と Docker Compose v2 を使用します。
+ゴールは、開発用PCのブラウザで [利用者登録画面](https://aquagraph.jp/register) を開き、ログインして水槽を登録できることです。下の手順で `aquagraph.jp` を自分のPCに向けてからアクセスしてください。
 
-### Go バックエンド
+### 1. Docker を起動してリポジトリを開く
 
-リポジトリのルートで、以下のコマンドを実行します。
-
-#### 起動と確認
+Docker Desktop または Docker Engine と Docker Compose v2（`up --wait` 対応）を使います。Go、Node.js、MySQL はコンテナ内で動作します。以下は macOS・Linux・WSL のシェルを想定しています。
 
 ```sh
-docker compose -p aquagraph up --build -d backend
+docker info
+docker compose version
 ```
 
-起動確認には、以下のコマンドで Compose のネットワーク内から疎通を確認します。HTTP ポートはホストに公開しません。
+サーバー情報と Compose のバージョンが表示されれば準備完了です。初めてソースを取得する場合は次を実行します。
 
 ```sh
-docker run --rm --network aquagraph_default alpine:3.23 wget -qO- http://backend:8080/healthz
+git clone https://github.com/Pterapogon/aquagraph.git
+cd aquagraph
 ```
 
-成功時は `ok` が表示されます。
+取得済みの場合は `compose.yaml` があるディレクトリに移動します。以降のコマンドはすべてここで実行します。
 
-#### テスト
+### 2. ブラウザを使うPCの hosts を設定する
 
-```sh
-docker build --target test -t aquagraph-backend-test ./backend
-docker run --rm aquagraph-backend-test
-```
+管理者権限で次のファイルを開き、末尾に1行追加します。
 
-#### 停止
-
-```sh
-docker compose -p aquagraph down
-```
-
-### TypeScript フロントエンド
-
-リポジトリのルートで実行します。Node.js 24 はコンテナに含まれます。
-
-#### 起動と確認
-
-```sh
-docker compose -p aquagraph up --build -d frontend
-docker compose -p aquagraph exec -T frontend node -e 'fetch("http://127.0.0.1:3000/healthz").then(async r => { if (!r.ok) throw new Error("HTTP " + r.status); process.stdout.write(await r.text()); })'
-```
-
-成功時は `ok` が表示されます。この確認はコンテナ内で実行します。
-
-#### テスト
-
-```sh
-docker build --target test -t aquagraph-frontend-test ./frontend
-docker run --rm aquagraph-frontend-test
-```
-
-#### 停止
-
-Go バックエンドも起動している場合は、以下のコマンドでフロントエンドだけを停止できます。
-
-```sh
-docker compose -p aquagraph stop frontend
-```
-
-### MySQL とマイグレーション
-
-`.env.example` を `.env` にコピーし、`MYSQL_PASSWORD` と `MYSQL_ROOT_PASSWORD` にそれぞれ異なるランダムな英数字を設定します。`.env` はGit管理外です。
-
-```sh
-cp .env.example .env
-# .env の空欄のパスワードを設定してから起動する
-docker compose -p aquagraph up -d --wait mysql
-docker compose -p aquagraph run --rm migrate up
-docker compose -p aquagraph run --rm migrate version
-```
-
-マイグレーション適用後はバージョン `11` を表示します。マイグレーションファイルは `migrations/` に連番の `.up.sql` と `.down.sql` の組で追加します。MySQLには、同じComposeネットワーク内からサービス名 `mysql` で接続します。
-
-停止してもDBの名前付きボリュームは残ります。
-
-```sh
-docker compose -p aquagraph stop mysql
-```
-
-#### テスト
-
-`sh scripts/test-mysql.sh` で、別のComposeプロジェクトにDBを作り、マイグレーションの適用・巻き戻しと、コンテナ再作成後のバージョン保持を確認できます。検証用コンテナとボリュームは終了時に削除されます。
-
-### ローカル HTTPS
-
-hosts ファイルに以下を追加します。
+- macOS・Linux は `/etc/hosts`
+- Windows のブラウザを使う場合は、WSL で Docker を操作していても Windows 側の `C:\Windows\System32\drivers\etc\hosts`
 
 ```text
 127.0.0.1 aquagraph.jp
 ```
 
-Nginx を起動します。Go と TypeScript も起動し、初回は自己署名証明書を名前付きボリュームに生成します。
+WSL 内でも後述の curl を使う場合は、WSL 側の `/etc/hosts` にも同じ行を追加します。
+
+### 3. MySQL の初期設定を用意する
+
+`.env` がない場合だけ、設定例をコピーします。
+
+```sh
+cp -n .env.example .env
+```
+
+エディタで `.env` を開き、`MYSQL_PASSWORD` と `MYSQL_ROOT_PASSWORD` にそれぞれ異なるランダムな英数字を入力して保存します。`MYSQL_DATABASE` と `MYSQL_USER` は初期値のままで使えます。`.env` は Git の管理対象外です。
+
+### 4. MySQL を起動してテーブルを作る
+
+```sh
+docker compose -p aquagraph config --quiet
+docker compose -p aquagraph up -d --wait mysql
+docker compose -p aquagraph run --rm migrate up
+docker compose -p aquagraph run --rm migrate version
+```
+
+現在のバージョンは `11` です。適用済みの環境では `migrate up` に `no change` と表示されます。
+
+### 5. アプリを起動して HTTPS を確認する
 
 ```sh
 docker compose -p aquagraph up --build -d nginx
+docker compose -p aquagraph --profile database ps
+```
+
+`nginx` と一緒に `backend` と `frontend` が起動します。MySQL が `healthy` で、合計4サービスが稼働していることを確認します。
+
+初回は nginx が自己署名証明書を生成します。公開証明書を取り出し、HTTPS の応答を確認します。秘密鍵は Docker ボリューム内に保存されます。
+
+```sh
 docker compose -p aquagraph cp nginx:/etc/nginx/certs/aquagraph.crt ./aquagraph.crt
 curl --noproxy aquagraph.jp --cacert ./aquagraph.crt https://aquagraph.jp/healthz
 ```
 
-成功時は `ok` が表示されます。ブラウザで確認する場合は、書き出した証明書を開発マシンで信頼してから `https://aquagraph.jp/healthz` を開きます。秘密鍵はDockerボリューム内に保存されます。
+`ok` が返ったら、この環境で生成した `aquagraph.crt` をブラウザを使うPCで信頼します。
 
-停止は `docker compose -p aquagraph stop nginx`、Dockerでの検証は `sh scripts/test-https.sh` です。 テスト専用のMySQLを起動し、証明書を検証した上で所有者・別ユーザー・未ログインの写真投稿、共有比較、非公開化、削除後のアクセスを確認します。
+- macOS は「キーチェーンアクセス」に読み込み、証明書を開いて「信頼」で SSL を「常に信頼」に設定します。
+- Windows は証明書を開き、「証明書のインストール」から「現在のユーザー」の「信頼されたルート証明機関」に追加します。
+- Linux は利用するOSまたはブラウザの証明書管理画面から信頼する証明書として追加します。
 
-### CI
+### 6. ブラウザで動作を確認する
 
-GitHub Actionsの「Docker tests」が、PRの更新時と `main` への反映時に実行されます。Compose設定、Go・TypeScriptのテスト、MySQLのマイグレーションと永続化、ローカルHTTPSを確認します。各テストのローカル実行手順は上記のとおりです。
+ブラウザを再起動し、次の順に確認します。トップページの `/` は未定義のため、初回は `/register` を開きます。
+
+1. [利用者登録](https://aquagraph.jp/register) でメールアドレスと12文字以上のパスワードを登録する。
+2. [ログイン](https://aquagraph.jp/login) で同じアカウントにログインする。
+3. [自分の水槽](https://aquagraph.jp/tanks) から水槽を登録し、一覧に非公開で表示されることを確認する。
+4. 水槽詳細で「記録を追加」を開き、写真と撮影日を登録する。詳細に戻って写真が表示されれば完了。
+
+## 停止・再起動・更新
+
+停止時は MySQL を含む全サービスを対象にします。次のコマンドではデータベース、成長写真、証明書の名前付きボリュームを保持します。`-v` を付けるとこれらのデータも削除されます。
+
+```sh
+docker compose -p aquagraph --profile database down
+```
+
+2回目以降の起動やソース更新後は、次の3行を実行して [ログイン画面](https://aquagraph.jp/login) を開きます。
+
+```sh
+docker compose -p aquagraph up -d --wait mysql
+docker compose -p aquagraph run --rm migrate up
+docker compose -p aquagraph up --build -d nginx
+```
+
+## 起動できないとき
+
+| 症状 | 確認すること |
+|---|---|
+| Docker に接続できない | Docker Desktop または Docker Engine を起動し、`docker info` を再実行します。 |
+| ポート443が使用中 | 443を使用しているサービスを確認し、ポートを空けてから手順5を再実行します。 |
+| 証明書をコピーできない | nginx の起動直後は数秒待ち、手順5のコピーを再実行します。 |
+| 証明書の警告が出る | ブラウザ側の hosts 設定と、現在の nginx から取り出した証明書の信頼設定を確認します。 |
+| MySQL が起動しない・認証に失敗する | `.env` の空欄とログを確認します。既存のボリュームでは、初期化後に `.env` だけ変更してもDBのパスワードは変わりません。 |
+
+```sh
+docker compose -p aquagraph --profile database logs --tail=80 mysql backend frontend nginx
+```
+
+## テスト
+
+GitHub Actions の「Docker tests」でも、PR更新時と `main` への反映時に以下を実行します。
+
+### Go と TypeScript
+
+```sh
+docker build --target test -t aquagraph-backend-test ./backend
+docker run --rm aquagraph-backend-test
+docker build --target test -t aquagraph-frontend-test ./frontend
+docker run --rm aquagraph-frontend-test
+```
+
+### MySQL と HTTPS
+
+テスト専用の Compose プロジェクトで実行し、終了時に検証用コンテナとボリュームを削除します。MySQL のテストはマイグレーションの適用・巻き戻しとデータの永続化を、HTTPS のテストは証明書と所有者・別ユーザー・未ログインのアクセス範囲を検証します。
+
+```sh
+sh scripts/test-mysql.sh
+sh scripts/test-https.sh
+```
+
+### サービス単体の疎通確認
+
+手順5の起動後、次のコマンドでバックエンドとフロントエンドがそれぞれ `ok` を返すことを確認できます。
+
+```sh
+docker run --rm --network aquagraph_default alpine:3.23 wget -qO- http://backend:8080/healthz
+docker compose -p aquagraph exec -T frontend node -e 'fetch("http://127.0.0.1:3000/healthz").then(async r => { if (!r.ok) throw new Error("HTTP " + r.status); process.stdout.write(await r.text()); })'
+```
+
+マイグレーションファイルは `migrations/` に連番の `.up.sql` と `.down.sql` の組で追加します。Compose ネットワーク内ではサービス名 `mysql` で接続します。
+
+## 機能と使い方
 
 ### 利用者登録
 
