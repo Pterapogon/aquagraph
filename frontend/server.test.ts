@@ -95,6 +95,39 @@ test('serves the health endpoint and rejects unsupported requests', async (conte
   assert.equal(unsupported.headers.get('allow'), 'GET');
 });
 
+test('all screens use the packaged logo and favicons', async (context) => {
+  const server = createFrontendServer().listen(0, '127.0.0.1');
+  context.after(() => server.close());
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const base = 'http://127.0.0.1:' + address.port;
+
+  for (const path of ['/register', '/login', '/profile', '/tanks', '/tanks/public', '/tanks/new',
+    '/tanks/42', '/tanks/42/components/new', '/tanks/42/component-history', '/tanks/42/records/new']) {
+    const html = await (await fetch(base + path)).text();
+    assert.ok(html.includes('src="/aquagraph.svg"') && html.includes('alt="aquagraph"'), path);
+    for (const file of ['favicon.svg', 'favicon.ico', 'brand.css']) {
+      assert.ok(html.includes('href="/' + file + '"'), path + ' ' + file);
+    }
+  }
+  for (const [name, type] of [
+    ['aquagraph.svg', 'image/svg+xml'], ['favicon.svg', 'image/svg+xml'],
+    ['favicon.ico', 'image/x-icon'], ['brand.css', 'text/css; charset=utf-8'],
+  ]) {
+    const url = base + '/' + name;
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), type);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), readFileSync(new URL(name, import.meta.url)));
+    const head = await fetch(url, { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal((await head.arrayBuffer()).byteLength, 0);
+    assert.equal((await fetch(url, { method: 'POST' })).status, 405);
+  }
+  assert.equal((await fetch(base + '/server.ts')).status, 404);
+});
+
 function pageScript(file: string) {
   const html = readFileSync(new URL(file, import.meta.url), 'utf8');
   return html.split('<script>')[1].split('</script>')[0];

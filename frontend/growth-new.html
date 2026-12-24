@@ -3,6 +3,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>成長記録を投稿 · aquagraph</title>
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="stylesheet" href="/brand.css">
 <style>
   :root { color-scheme: dark; font: 1rem/1.5 system-ui, sans-serif; background: #151b1c; color: #f6f7f4; }
   * { box-sizing: border-box; }
@@ -10,7 +13,6 @@
   header { border-bottom: 1px solid #354646; }
   .container { max-width: 72rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 3rem); }
   a { color: #a7ebd7; text-underline-offset: .2em; }
-  .brand { display: inline-block; padding-block: .6rem; font-size: 1.25rem; font-weight: 750; color: #76d9bc; text-decoration: none; }
   main { padding-block: 1.25rem 3rem; }
   h1 { font-size: clamp(1.5rem, 4vw, 2.25rem); margin: .75rem 0 1.25rem; }
   form, .fields, label { display: grid; min-width: 0; gap: .5rem; }
@@ -53,7 +55,7 @@
   [role=status] { margin: .75rem 0; }
   [role=status]:empty { margin: 0; }
 </style>
-<header><div class="container"><a class="brand" href="/tanks">aquagraph</a></div></header>
+<header><div class="container"><a class="brand" href="/tanks"><img src="/aquagraph.svg" width="190" height="32" alt="aquagraph"></a></div></header>
 <main class="container">
   <a href="/tanks" id="back">水槽詳細へ戻る</a>
   <h1>成長記録を投稿</h1>
