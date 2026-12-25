@@ -346,6 +346,13 @@ test('tank detail switches views and comparison photos and updates the cover aft
 
     const submit = form.listeners.get('submit') as (event: Event) => Promise<void>;
     await submit(new Event('submit'));
+    const social = querySelector('#social-share');
+    assert.equal(social.hidden, isPublic);
+    if (!isPublic) {
+      const intent = new URL((querySelector('#share-x') as Element & { href: string }).href);
+      assert.equal(intent.origin + intent.pathname, 'https://twitter.com/intent/tweet');
+      assert.equal(intent.searchParams.get('text'), '水槽の変化（1日間）\n2026-01-01 → 2026-01-02\n#aquagraph #アクアリウム');
+    }
     const photos = querySelector('#comparison-photos');
     const after = querySelector('#show-after');
     assert.equal(querySelector('#comparison-switch').hidden, false);
@@ -361,6 +368,7 @@ test('tank detail switches views and comparison photos and updates the cover aft
     await form.listeners.get('change')!();
     assert.equal(querySelector('#comparison-switch').hidden, true);
     assert.equal(photos.hidden, true);
+    assert.equal(social.hidden, true);
 
     if (!isPublic) {
       await timeline.firstElementChild.children.at(-1)!.listeners.get('click')!();

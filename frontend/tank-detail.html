@@ -63,6 +63,23 @@
   }
   #comparison-form button, #copy-comparison { color: #102822; background: #76d9bc; font-weight: 700; border: 0; }
   #comparison-form button:disabled { opacity: .7; cursor: wait; }
+  #social-share { grid-column: 1 / -1; border-top: 1px solid #3b4d4d; padding-top: 1rem; }
+  #social-share p { color: #c3cecb; font-size: .9rem; margin: .5rem 0; }
+  #social-share a, #social-share button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font: inherit;
+    padding: .5rem .875rem;
+    min-height: 2.875rem;
+    box-sizing: border-box;
+    border-radius: .5rem;
+    border: 1px solid #52706b;
+    background: #151b1c;
+    color: #a7ebd7;
+    text-decoration: none;
+  }
+  #social-share .actions { gap: .5rem; }
   #share-status { grid-column: 1 / -1; margin: 0; }
   #share-status:empty, #comparison-status:empty { display: none; }
   #comparison-status { text-align: center; font-weight: 600; }
@@ -154,6 +171,13 @@
     <div id="comparison-share" hidden>
       <label>比較の共有リンク <input type="url" id="comparison-url" readonly></label>
       <button id="copy-comparison" type="button">リンクをコピーする</button>
+      <div id="social-share" hidden>
+        <div class="actions">
+          <a id="share-x" target="_blank" rel="noopener noreferrer">Xでシェア ↗</a>
+          <button type="button" id="save-comparison">比較画像を保存</button>
+        </div>
+        <p id="share-hint">Xで投稿文とハッシュタグが開きます。写真を付ける場合は、先に保存した比較画像を添付してください。</p>
+      </div>
       <p id="share-status" role="status"></p>
     </div>
     <ol id="growth-entries"></ol>
@@ -339,6 +363,94 @@
   const comparisonURL = document.querySelector('#comparison-url');
   const shareStatus = document.querySelector('#share-status');
 
+  const socialShare = document.querySelector('#social-share');
+  const xLink = document.querySelector('#share-x');
+  const shareHint = document.querySelector('#share-hint');
+  const defaultHint = shareHint.textContent;
+  let shareFile;
+  let activeComparison;
+
+  async function prepareShare(comparison) {
+    if (!globalThis.navigator?.share || !navigator.canShare) return;
+    try {
+      const blob = await comparisonImage(comparison);
+      if (comparison !== activeComparison) return;
+      const file = new File([blob], 'aquagraph.jpg', { type: blob.type });
+      if (!navigator.canShare({ files: [file], text: postText(comparison) })) return;
+      shareFile = file;
+      shareHint.textContent = '共有メニューでXを選ぶと、比較画像と投稿文を渡せます。';
+    } catch {
+      // The web intent remains available when file sharing is unsupported.
+    }
+  }
+
+  xLink.addEventListener('click', async event => {
+    if (!shareFile || !activeComparison) return;
+    event.preventDefault();
+    const comparison = activeComparison;
+    try {
+      await navigator.share({ files: [shareFile], text: postText(comparison) });
+    } catch (error) {
+      if (error.name === 'AbortError' || activeComparison !== comparison) return;
+      shareFile = undefined;
+      shareHint.textContent = defaultHint;
+      shareStatus.textContent = '共有メニューを開けませんでした。もう一度押すとXの投稿画面を開きます。';
+    }
+  });
+
+  function postText({ before, after, days }) {
+    return '水槽の変化（' + days + '日間）\n' + before.photographedOn + ' → ' + after.photographedOn +
+      '\n#aquagraph #アクアリウム';
+  }
+
+  async function comparisonImage(comparison) {
+    const images = Array.from(comparisonPhotos.querySelectorAll('img'));
+    if (images.length !== 2) throw new Error('missing photo');
+    await Promise.all(images.map(image => image.decode()));
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 1350;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#151b1c';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#76d9bc';
+    ctx.font = 'bold 40px sans-serif';
+    ctx.fillText('aquagraph', 32, 56);
+    ctx.textAlign = 'right';
+    ctx.fillText(comparison.days + '日間', 1048, 56);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f6f7f4';
+    ctx.font = '32px sans-serif';
+    images.forEach((image, index) => {
+      const top = 80 + index * 630;
+      const scale = Math.min(1016 / image.naturalWidth, 550 / image.naturalHeight);
+      const width = image.naturalWidth * scale;
+      const height = image.naturalHeight * scale;
+      ctx.drawImage(image, (1080 - width) / 2, top + (550 - height) / 2, width, height);
+      const caption = index === 0 ? 'Before · ' + comparison.before.photographedOn : 'After · ' + comparison.after.photographedOn;
+      ctx.fillText(caption, 32, top + 597);
+    });
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    if (!blob) throw new Error('image export failed');
+    return blob;
+  }
+
+  document.querySelector('#save-comparison').addEventListener('click', async () => {
+    const comparison = activeComparison;
+    if (!comparison) return;
+    try {
+      const blob = await comparisonImage(comparison);
+      if (comparison !== activeComparison) return;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'aquagraph-' + comparison.after.photographedOn + '.jpg';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    } catch {
+      if (comparison === activeComparison) shareStatus.textContent = '画像を保存できません。写真の読み込みを確認してください。';
+    }
+  });
+
   document.querySelector('#copy-comparison').addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(comparisonURL.value);
@@ -372,6 +484,11 @@
     comparisonSwitch.hidden = true;
     comparisonPhotos.hidden = true;
     comparisonPhotos.replaceChildren();
+    activeComparison = undefined;
+    shareFile = undefined;
+    shareHint.textContent = defaultHint;
+    socialShare.hidden = true;
+    xLink.removeAttribute('href');
     comparisonShare.hidden = true;
     comparisonURL.value = '';
     shareStatus.textContent = '';
@@ -422,6 +539,14 @@
         url.search = new URLSearchParams({ before: comparison.before.id, after: comparison.after.id }).toString();
         comparisonURL.value = url.href;
         comparisonShare.hidden = false;
+        if (!publicView) {
+          activeComparison = comparison;
+          const intent = new URL('https://twitter.com/intent/tweet');
+          intent.searchParams.set('text', postText(comparison));
+          xLink.href = intent.href;
+          socialShare.hidden = false;
+          prepareShare(comparison);
+        }
       }
     } catch {
       comparisonStatus.textContent = 'この比較は表示できません。';
