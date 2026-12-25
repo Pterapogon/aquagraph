@@ -174,8 +174,11 @@
       <div id="social-share" hidden>
         <div class="actions">
           <a id="share-x" target="_blank" rel="noopener noreferrer">Xでシェア ↗</a>
+          <button type="button" id="share-instagram">Instagramでシェア</button>
+          <button type="button" id="copy-caption">投稿文をコピー</button>
           <button type="button" id="save-comparison">比較画像を保存</button>
         </div>
+        <p id="instagram-hint">Instagramには保存した比較画像を添付し、コピーした投稿文を貼り付けてください。</p>
         <p id="share-hint">Xで投稿文とハッシュタグが開きます。写真を付ける場合は、先に保存した比較画像を添付してください。</p>
       </div>
       <p id="share-status" role="status"></p>
@@ -367,6 +370,9 @@
   const xLink = document.querySelector('#share-x');
   const shareHint = document.querySelector('#share-hint');
   const defaultHint = shareHint.textContent;
+  const instagramHint = document.querySelector('#instagram-hint');
+  const defaultInstagramHint = instagramHint.textContent;
+  const saveButton = document.querySelector('#save-comparison');
   let shareFile;
   let activeComparison;
 
@@ -378,15 +384,14 @@
       const file = new File([blob], 'aquagraph.jpg', { type: blob.type });
       if (!navigator.canShare({ files: [file], text: postText(comparison) })) return;
       shareFile = file;
+      instagramHint.textContent = '共有メニューでInstagramを選んでください。投稿文が引き継がれない場合は「投稿文をコピー」が使えます。';
       shareHint.textContent = '共有メニューでXを選ぶと、比較画像と投稿文を渡せます。';
     } catch {
       // The web intent remains available when file sharing is unsupported.
     }
   }
 
-  xLink.addEventListener('click', async event => {
-    if (!shareFile || !activeComparison) return;
-    event.preventDefault();
+  async function shareImage() {
     const comparison = activeComparison;
     try {
       await navigator.share({ files: [shareFile], text: postText(comparison) });
@@ -394,7 +399,33 @@
       if (error.name === 'AbortError' || activeComparison !== comparison) return;
       shareFile = undefined;
       shareHint.textContent = defaultHint;
-      shareStatus.textContent = '共有メニューを開けませんでした。もう一度押すとXの投稿画面を開きます。';
+      instagramHint.textContent = defaultInstagramHint;
+      shareStatus.textContent = '共有メニューを開けませんでした。画像保存と投稿文コピーをご利用ください。';
+    }
+  }
+
+  xLink.addEventListener('click', event => {
+    if (!shareFile || !activeComparison) return;
+    event.preventDefault();
+    return shareImage();
+  });
+
+  document.querySelector('#share-instagram').addEventListener('click', () => {
+    if (!activeComparison) return;
+    if (shareFile) return shareImage();
+    saveButton.click();
+    shareStatus.textContent = '保存した画像をInstagramで選び、投稿文を貼り付けてください。';
+  });
+
+  document.querySelector('#copy-caption').addEventListener('click', async () => {
+    const comparison = activeComparison;
+    if (!comparison) return;
+    const caption = postText(comparison);
+    try {
+      await navigator.clipboard.writeText(caption);
+      if (comparison === activeComparison) shareStatus.textContent = 'ハッシュタグ付きの投稿文をコピーしました。';
+    } catch {
+      if (comparison === activeComparison) shareStatus.textContent = caption;
     }
   });
 
@@ -435,7 +466,7 @@
     return blob;
   }
 
-  document.querySelector('#save-comparison').addEventListener('click', async () => {
+  saveButton.addEventListener('click', async () => {
     const comparison = activeComparison;
     if (!comparison) return;
     try {
@@ -487,6 +518,7 @@
     activeComparison = undefined;
     shareFile = undefined;
     shareHint.textContent = defaultHint;
+    instagramHint.textContent = defaultInstagramHint;
     socialShare.hidden = true;
     xLink.removeAttribute('href');
     comparisonShare.hidden = true;
