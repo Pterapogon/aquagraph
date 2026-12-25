@@ -287,6 +287,9 @@ test('tank detail switches views and comparison photos and updates the cover aft
       if (!elements.has(selector)) elements.set(selector, new Element());
       return elements.get(selector)!;
     };
+    let downloads = 0;
+    let caption = '';
+    Object.assign(querySelector('#save-comparison'), { click() { downloads++; } });
     const timeline = querySelector('#growth-entries');
     const selectors = ['12', '7'].map(value => ({
       value, add() {}, options: [], querySelector: () => ({ remove() {} }),
@@ -316,6 +319,7 @@ test('tank detail switches views and comparison photos and updates the cover aft
     };
     Object.assign(querySelector('#comparison-photos'), { replaceChildren() {} });
     runInNewContext(pageScript('./tank-detail.html'), {
+      navigator: { clipboard: { writeText(text: string) { caption = text; } } },
       URL, URLSearchParams, location: url, document, Option: class {}, confirm: () => true,
       matchMedia: () => ({ matches: false }),
       fetch: async (path: string, options?: { method: string }) => {
@@ -348,6 +352,11 @@ test('tank detail switches views and comparison photos and updates the cover aft
     await submit(new Event('submit'));
     const social = querySelector('#social-share');
     assert.equal(social.hidden, isPublic);
+    const instagram = querySelector('#share-instagram').listeners.get('click')!;
+    await instagram();
+    await querySelector('#copy-caption').listeners.get('click')!();
+    assert.equal(downloads, isPublic ? 0 : 1);
+    assert.equal(caption, isPublic ? '' : '水槽の変化（1日間）\n2026-01-01 → 2026-01-02\n#aquagraph #アクアリウム');
     if (!isPublic) {
       const intent = new URL((querySelector('#share-x') as Element & { href: string }).href);
       assert.equal(intent.origin + intent.pathname, 'https://twitter.com/intent/tweet');
@@ -369,6 +378,8 @@ test('tank detail switches views and comparison photos and updates the cover aft
     assert.equal(querySelector('#comparison-switch').hidden, true);
     assert.equal(photos.hidden, true);
     assert.equal(social.hidden, true);
+    await instagram();
+    assert.equal(downloads, isPublic ? 0 : 1);
 
     if (!isPublic) {
       await timeline.firstElementChild.children.at(-1)!.listeners.get('click')!();
