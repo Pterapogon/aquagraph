@@ -1,0 +1,26 @@
+.brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-block: 6px;
+  color: #76d9bc;
+  vertical-align: middle;
+}
+
+.brand img {
+  display: block;
+  width: clamp(130px, 40vw, 190px);
+  height: auto;
+}
+
+.brand:focus-visible {
+  outline: 3px solid #328974;
+  outline-offset: 3px;
+}
+
+.brand-panel {
+  display: inline-block;
+  padding-inline: 14px;
+  border-radius: 12px;
+  background: #151b1c;
+}
